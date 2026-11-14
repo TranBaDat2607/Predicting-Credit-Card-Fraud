@@ -114,3 +114,5 @@ spline-logistic member, then hill-climb blend.
 - Combiners: plain logistic stack on logit-ranks wins; hill climb / nonlinear meta lose 2-5e-4 nested.
 - 2026-11-14 exp 0004 (value TE, `--te exact,digit`): CV 0.94965 (+0.00196 vs 0003, 5/5 folds, t=4.6) KEEP -> baseline.
   Train AUC 0.95577 (gap 0.006). Public LB 0.95052 (first submission; LB ~ CV + 0.0009). Next: #14 inner early stop + #13 TE seed-bag, then #12 GLM-boost.
+- 2026-11-14 GPU check (0005): same experiment on Kaggle 2xT4, LightGBM device=gpu: CV 0.94957, 183 s training vs
+  133 s on the local 12-core CPU, plus session start-up. Keep shallow LGBM on local CPU; spend GPU quota on NN/LM members.
