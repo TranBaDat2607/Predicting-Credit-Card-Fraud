@@ -1,0 +1,14 @@
+data/
+artifacts/
+subs/*.csv
+work/
+*.npy
+*.pkl
+*.pt
+*.pth
+*.ckpt
+*.safetensors
+kaggle.json
+__pycache__/
+.ipynb_checkpoints/
+wandb/

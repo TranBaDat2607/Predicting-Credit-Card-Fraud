@@ -1,0 +1,5 @@
+{
+  "enabledPlugins": {
+    "kaggle-grandmaster@claude-code-kaggle-grandmaster": true
+  }
+}
