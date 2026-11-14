@@ -81,6 +81,69 @@ SKLEARN_KINDS = ("linear", "knn", "svm", "mlp")
 DEVICE_PARAMS = {"cuda": {"xgb": {"device": "cuda"}, "cat": {"task_type": "GPU"}}}
 
 
+# Value-level target encoding (--te). The data is synthetic and rounded to cents: exact values and digit prefixes
+# carry fraud signal that a smooth per-feature curve misses (reports/eda.md "Deep EDA"; studies/eda_deep/).
+TE_CONT = ["amount_usd", "hours_since_last_txn", "distance_from_home_km", "account_balance_usd",
+           "velocity_score", "merchant_risk_score"]
+TE_EXACT_EXTRA = ["customer_age"]  # integer column whose exact-value TE beat its raw AUC by +0.02
+TE_ALPHA = {"exact": 50.0, "digit": 100.0}  # smoothing towards the prior (pseudo-rows)
+TE_INNER_FOLDS = 5
+
+
+def te_keys(train: pd.DataFrame, test: pd.DataFrame, kinds: set[str]) -> list[tuple[str, np.ndarray, np.ndarray, float]]:
+    """(name, train keys, test keys, alpha) for every value-level encoding. Keys are integers on the cent grid:
+    exact = the value in cents; digit prefixes = tens, integer part, tenths. A prefix identical to a finer one
+    (e.g. tenths == exact for 1-decimal columns) is skipped."""
+    out = []
+    for c in TE_CONT:
+        cents = [np.round(d[c].to_numpy(dtype=float) * 100).astype(np.int64) for d in (train, test)]
+        levels = []
+        if "digit" in kinds:
+            levels += [("tens", 1000), ("int", 100), ("tenths", 10)]
+        if "exact" in kinds:
+            levels += [("exact", 1)]
+        seen = []
+        for lvl, div in levels:
+            k_tr, k_te = cents[0] // div, cents[1] // div
+            nu = len(np.unique(k_tr))
+            if nu in seen:
+                continue
+            seen.append(nu)
+            out.append((f"te_{lvl}_{c}", k_tr, k_te, TE_ALPHA["exact" if lvl == "exact" else "digit"]))
+    if "exact" in kinds:
+        for c in TE_EXACT_EXTRA:
+            out.append((f"te_exact_{c}", train[c].to_numpy(), test[c].to_numpy(), TE_ALPHA["exact"]))
+    return out
+
+
+def _te_map(k_fit, y_fit, k_apply, alpha, prior):
+    g = pd.DataFrame({"k": k_fit, "y": y_fit}).groupby("k")["y"].agg(["sum", "count"])
+    enc = (g["sum"] + alpha * prior) / (g["count"] + alpha)
+    return pd.Series(k_apply).map(enc).fillna(prior).to_numpy(dtype=np.float32)
+
+
+def value_te_fold(keys, y, tr_idx, n_train, seed):
+    """Nested TE for one outer fold, fitted on the training part only (no outer-validation labels used):
+    training rows get an inner 5-fold out-of-fold encoding, every other train row (the outer validation fold)
+    and the test rows get the encoding fitted on the whole training part."""
+    rng = np.random.default_rng(seed)
+    inner = rng.integers(0, TE_INNER_FOLDS, len(tr_idx))
+    y_tr = y[tr_idx]
+    prior = float(y_tr.mean())
+    other = np.setdiff1d(np.arange(n_train), tr_idx)
+    tr_cols, te_cols = {}, {}
+    for name, k_train, k_test, alpha in keys:
+        col = np.empty(n_train, np.float32)
+        kt = k_train[tr_idx]
+        for j in range(TE_INNER_FOLDS):
+            m = inner == j
+            col[tr_idx[m]] = _te_map(kt[~m], y_tr[~m], kt[m], alpha, prior)
+        col[other] = _te_map(kt, y_tr, k_train[other], alpha, prior)
+        tr_cols[name] = col
+        te_cols[name] = _te_map(kt, y_tr, k_test, alpha, prior)
+    return pd.DataFrame(tr_cols), pd.DataFrame(te_cols)
+
+
 def add_features(train: pd.DataFrame, test: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Feature engineering hook. Statistics that do not use the target may pool train+test.
     Target-based encodings must be computed out-of-fold (kgkit.features.oof_target_encode)."""
@@ -203,7 +266,13 @@ def main():
     ap.add_argument("--params", type=json.loads, help='JSON overrides, e.g. \'{"num_leaves": 127}\'')
     ap.add_argument("--notes")
     ap.add_argument("--smoke", action="store_true", help="1 fold, 50 rounds, no ledger/submission")
+    ap.add_argument("--parent", help="ledger id of the accepted baseline this run is compared with")
+    ap.add_argument("--te", default="", help="value-level nested target encoding: comma list of exact,digit "
+                    "(exact values in cents; tens / integer / tenths prefixes), fitted inside each outer fold")
     args = ap.parse_args()
+    te_kinds = {k for k in args.te.split(",") if k}
+    if te_kinds - {"exact", "digit"}:
+        raise SystemExit(f"--te: unknown kinds {te_kinds - {'exact', 'digit'}}")
     cfg = dict(CONFIG)
     for k in ("name", "model", "device", "seeds", "notes"):
         if getattr(args, k) is not None:
@@ -271,15 +340,26 @@ def main():
     oof = np.zeros((len(train), n_classes)) if task == "multiclass" else np.zeros(len(train))
     test_pred = np.zeros((len(test), n_classes)) if task == "multiclass" else np.zeros(len(test))
     fold_scores, best_iters = [], []
+    train_scores = []  # in-sample metric on each fold's training rows (overfitting gap vs fold_scores)
     fold_list = list(split_indices(folds))[: 1 if args.smoke else None]
+    keys = te_keys(train, test, te_kinds) if te_kinds else []
+    if keys:
+        print(f"value TE ({','.join(sorted(te_kinds))}): {len(keys)} columns: " + ", ".join(k[0] for k in keys))
     for seed in cfg["seeds"]:
         seed_everything(seed)
         for f, tr, va in fold_list:
+            Xf, Xf_test = X, X_test
+            if keys:  # per-fold features: encodings see only this fold's training labels
+                te_tr, te_te = value_te_fold(keys, y, tr, len(train), seed + 1000 * f)
+                Xf = pd.concat([X.reset_index(drop=True), te_tr], axis=1)
+                Xf_test = pd.concat([X_test.reset_index(drop=True), te_te], axis=1)
             model = make_model(cfg["model"], task, params, seed, n_classes)
-            model, it = fit(model, cfg["model"], X.iloc[tr], y[tr], X.iloc[va], y[va], cats, cfg["early_stopping"])
+            model, it = fit(model, cfg["model"], Xf.iloc[tr], y[tr], Xf.iloc[va], y[va], cats, cfg["early_stopping"])
             best_iters.append(it)
-            oof[va] += predict(model, task, X.iloc[va]) / len(cfg["seeds"])
-            test_pred += predict(model, task, X_test) / (len(cfg["seeds"]) * len(fold_list))
+            if task == "binary" and metric.kind != "label":
+                train_scores.append(float(metric(y[tr], predict(model, task, Xf.iloc[tr]))))
+            oof[va] += predict(model, task, Xf.iloc[va]) / len(cfg["seeds"])
+            test_pred += predict(model, task, Xf_test) / (len(cfg["seeds"]) * len(fold_list))
             print(f"  seed {seed} fold {f}: best_iter {it} | {time.time() - t0:.0f}s", flush=True)
     va_mask = np.isin(folds, [f for f, _, _ in fold_list])
 
@@ -305,14 +385,21 @@ def main():
     cv = metric(y_metric[va_mask], oof_m[va_mask])
     print(f"[{cfg['name']}] {metric.name} CV {cv:.5f} +/- {np.std(fold_scores):.5f} | folds "
           + " ".join(f"{s:.4f}" for s in fold_scores) + f" | {time.time() - t0:.0f}s")
+    if train_scores:
+        print(f"[{cfg['name']}] train {metric.name} (in-sample, mean of folds) {np.mean(train_scores):.5f} | folds "
+              + " ".join(f"{s:.4f}" for s in train_scores))
     if args.smoke:
         print("smoke run OK (not logged)")
         return
 
     rec = Ledger().log(
-        cfg["name"], cv, fold_scores=fold_scores, params={**DEFAULTS[cfg["model"]], **params, **post},
-        features=feats, model=cfg["model"], notes=cfg["notes"], oof=oof, test_pred=test_pred,
+        cfg["name"], cv, fold_scores=fold_scores,
+        params={**DEFAULTS[cfg["model"]], **params, **post,
+                **({"te": sorted(te_kinds), "te_alpha": TE_ALPHA, "te_inner_folds": TE_INNER_FOLDS} if keys else {})},
+        features=feats + [k[0] for k in keys], model=cfg["model"], notes=cfg["notes"], oof=oof, test_pred=test_pred,
         task=task, seeds=cfg["seeds"], best_iterations=best_iters, runtime_s=round(time.time() - t0, 1),
+        parent=args.parent, train_scores=train_scores or None,
+        train_cv=float(np.mean(train_scores)) if train_scores else None,
     )
     sample = pd.read_csv(cfg["sample"])
     key = sample.columns[0]
