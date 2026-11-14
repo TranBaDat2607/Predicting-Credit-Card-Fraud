@@ -116,3 +116,9 @@ spline-logistic member, then hill-climb blend.
   Train AUC 0.95577 (gap 0.006). Public LB 0.95052 (first submission; LB ~ CV + 0.0009). Next: #14 inner early stop + #13 TE seed-bag, then #12 GLM-boost.
 - 2026-11-14 GPU check (0005): same experiment on Kaggle 2xT4, LightGBM device=gpu: CV 0.94957, 183 s training vs
   133 s on the local 12-core CPU, plus session start-up. Keep shallow LGBM on local CPU; spend GPU quota on NN/LM members.
+- 2026-11-14 stacking phase: public OOF banks use OUR folds (checked row for row). src/stack.py = nested logistic
+  stack on logit ranks (C by inner CV). 0006 (42 members) 0.95203; 0007 (99 members incl. goodpjw2008's nested wide
+  stacks) 0.95233 nested -> LB 0.95292 (~rank 299). goodpjw2008's wide LM stack alone is 0.95257: public members are
+  saturated; only new information (more target-first LM seeds) can move us. LM on Kaggle T4: kernels/lm_tf/ (vendored
+  megayak CC0 lm_member.py, patched fp16), ~6.8 h/fold/T4; seed 11 folds 0-3 running (sessions lm-tf-s11-a/b), fold 4 next.
+  Queued GPU kernel -> delete + re-push at once (user preference).

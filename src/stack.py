@@ -1,0 +1,175 @@
+"""Nested logistic stack over our own ledger members and public OOF banks on the shared frozen folds.
+
+    python src/stack.py --name stack_pub_v1 --members-set core
+    python src/stack.py --name stack_pub_v1 --smoke          # 1 outer fold
+
+Every member is an out-of-fold prediction on data/folds.csv (checked: the bank's folds.csv / fold_ids.npy must
+equal ours row for row) plus a test prediction. Each column is mapped to logit ranks, L = logit((rank - 0.5) / n),
+separately on train and test (only the order matters for AUC; refits and fold means have different scales).
+
+Nested CV: for each outer fold k, a LogisticRegression is fitted on the other four folds' OOF rows, its C chosen
+by an inner 4-fold CV on those rows only, and it predicts fold k. The reported CV is the AUC of those predictions.
+The test prediction comes from the same recipe fitted on all training rows (C chosen by inner CV on all rows).
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import sys
+import time
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+from scipy.special import logit
+from scipy.stats import rankdata
+from sklearn.linear_model import LogisticRegression
+from sklearn.metrics import roc_auc_score
+
+sys.path.insert(0, os.environ.get("KGKIT_HOME", ""))
+from kgkit.experiment import Ledger  # noqa: E402
+
+EXT = Path("data/ext")
+CS = [0.003, 0.01, 0.03, 0.1, 1.0]
+
+# (member name, oof path, test path). Public banks: other people's models on our folds (see reports/public_work_*.md)
+BANK = EXT / "s6e11-oof-bank"
+SER = EXT / "s6e11-fraud-series-artifacts"
+MS = EXT / "s6e11-fraud-oof-test-17-single-models"
+PUBLIC = {
+    "core": [(f"bank_{n}", BANK / f"oof_{n}.npy", BANK / f"test_{n}.npy") for n in [
+        "gb_bag10", "gbx_bag5", "gbc_bag3", "gbn_bag5_w512", "gbn_bag5_w128", "gbe_bag3", "gbr_bag3",
+        "lgb_diglead_l3_bag", "lgb_diglead_bag5", "glm_dl_s50_bag", "lgb_dig_s100_bag5", "ebm_i25_bag4",
+        "lgb_dig_l7", "glm_ohk2_bag", "ebm_dig", "realmlp_dig_s2", "lgb_rawdig_l4", "lgb_raw_l4_cnt",
+        "realmlp_te", "xgb_raw_d3"]],
+    "ms17": [(f"ms_{n}", MS / f"oof_{n}.npy", MS / f"test_{n}.npy") for n in [
+        "boost_j", "glm_j", "glm_spline", "glm_te", "glm_te_nc", "glm_v2", "lgb_c", "lgb_fe_decimals",
+        "lgb_glmboost", "lgb_raw", "lgb_te", "lgb_teacher", "lgb_v1", "lgb_v2", "xgb_te", "xgb_v1", "xgb_v2"]],
+    "lm": [
+        ("lm_gpt2_masaya", EXT / "s6e11-gpt2-target-first-oof/oof.npy", EXT / "s6e11-gpt2-target-first-oof/test.npy"),
+        ("lm_gpt2_s2026", EXT / "s6e11-target-first-gpt2-seed-2026/gpt2_s2026_oof_5fold.npy",
+         EXT / "s6e11-target-first-gpt2-seed-2026/gpt2_s2026_test_f0.npy"),
+        ("lm_megayak", EXT / "s6e11-target-first-lm/lm_oof.npy", EXT / "s6e11-target-first-lm/lm_test.npy"),
+        ("lm_compact_s7", EXT / "s6e11-compact-lm-seed7/lm7_oof_5fold.npy",
+         EXT / "s6e11-compact-lm-seed7/lm7_test_5fold.npy"),
+    ],
+}
+PUBLIC["bank_all"] = [(f"bank_{p.stem[4:]}", p, BANK / f"test_{p.stem[4:]}.npy")
+                      for p in sorted(BANK.glob("oof_*.npy")) if (BANK / f"test_{p.stem[4:]}.npy").exists()]
+# goodpjw2008's two wide stacks: their published NESTED OOF (weights refit without the scored fold) + test file,
+# and the five GLM-boost seeds of Part 6
+PUBLIC["series"] = [
+    ("ser_wide_lm_stack", SER / "wide_lm_stack_nested.npy", SER / "wide_lm_stack_test.npy"),
+    ("ser_wide_stack", SER / "wide_stack_nested.npy", SER / "wide_stack_test.npy"),
+] + [(f"ser_gb_s{i}", SER / f"gb_s{i}_oof.npy", SER / f"gb_s{i}_full.npy") for i in range(5)]
+SETS = {"core": ["core", "lm"], "wide": ["core", "ms17", "lm"], "all": ["bank_all", "ms17", "lm", "series"],
+        "all_nostack": ["bank_all", "ms17", "lm"], "own": []}
+
+
+def logit_rank(v: np.ndarray) -> np.ndarray:
+    r = rankdata(v, method="average")
+    return logit((r - 0.5) / len(v)).astype(np.float32)
+
+
+def check_folds(folds: np.ndarray) -> None:
+    fb = pd.read_csv(BANK / "folds.csv")
+    assert (fb["fold"].to_numpy() == folds).all(), "oof-bank folds differ from data/folds.csv"
+    for f in (MS / "fold_ids.npy", EXT / "s6e11-gpt2-target-first-oof/fold_ids.npy"):
+        assert (np.load(f, allow_pickle=False) == folds).all(), f"{f} folds differ from data/folds.csv"
+
+
+def fit_lr(X, y, C):
+    return LogisticRegression(C=C, solver="newton-cholesky", max_iter=200).fit(X, y)
+
+
+def choose_c(X, y, fold_of_row, rng_folds=4):
+    """inner CV over the given rows: split their outer-fold labels into rng_folds groups (whole outer folds)."""
+    groups = np.unique(fold_of_row)
+    scores = {}
+    for C in CS:
+        p = np.zeros(len(y))
+        for g in groups:
+            m = fold_of_row == g
+            p[m] = fit_lr(X[~m], y[~m], C).decision_function(X[m])
+        scores[C] = roc_auc_score(y, p)
+    best = max(scores, key=scores.get)
+    return best, scores
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--name", required=True)
+    ap.add_argument("--members-set", default="core", choices=list(SETS))
+    ap.add_argument("--own", nargs="*", default=["0004_lgbm-leaves4-valuete"], help="ledger ids of our members")
+    ap.add_argument("--parent", default=None)
+    ap.add_argument("--notes", default="")
+    ap.add_argument("--smoke", action="store_true")
+    args = ap.parse_args()
+    t0 = time.time()
+
+    y = pd.read_csv("data/train.csv", usecols=["is_fraud"])["is_fraud"].to_numpy().astype(int)
+    ids_test = pd.read_csv("data/test.csv", usecols=["id"])["id"].to_numpy()
+    folds = pd.read_csv("data/folds.csv")["fold"].to_numpy()
+    check_folds(folds)
+
+    members = []
+    for eid in args.own:
+        members.append((f"own_{eid}", Path("artifacts") / eid / "oof.npy", Path("artifacts") / eid / "test.npy"))
+    for s in SETS[args.members_set]:
+        members += PUBLIC[s]
+    names, Xo, Xt = [], [], []
+    for name, fo, ft in members:
+        o, t = np.load(fo, allow_pickle=False).astype(np.float64), np.load(ft, allow_pickle=False).astype(np.float64)
+        assert o.shape == (len(y),) and t.shape == (len(ids_test),), (name, o.shape, t.shape)
+        names.append(name)
+        Xo.append(logit_rank(o))
+        Xt.append(logit_rank(t))
+    Xo, Xt = np.column_stack(Xo), np.column_stack(Xt)
+    mu, sd = Xo.mean(0), Xo.std(0)
+    Xo, Xt = (Xo - mu) / sd, (Xt - mu) / sd
+    print(f"{len(names)} members | best single OOF AUC "
+          f"{max(roc_auc_score(y, Xo[:, j]) for j in range(Xo.shape[1])):.5f} | {time.time() - t0:.0f}s", flush=True)
+
+    oof = np.zeros(len(y))
+    fold_scores, chosen = [], []
+    outer = sorted(np.unique(folds))[: 1 if args.smoke else None]
+    for k in outer:
+        tr, va = folds != k, folds == k
+        C, sc = choose_c(Xo[tr], y[tr], folds[tr])
+        m = fit_lr(Xo[tr], y[tr], C)
+        oof[va] = m.decision_function(Xo[va])
+        fold_scores.append(roc_auc_score(y[va], oof[va]))
+        chosen.append(C)
+        print(f"  outer fold {k}: C={C} (inner {', '.join(f'{c}:{s:.5f}' for c, s in sc.items())}) "
+              f"AUC {fold_scores[-1]:.5f} | {time.time() - t0:.0f}s", flush=True)
+    mask = np.isin(folds, outer)
+    cv = roc_auc_score(y[mask], oof[mask])
+    print(f"[{args.name}] nested stack CV {cv:.5f} +/- {np.std(fold_scores):.5f} | folds "
+          + " ".join(f"{s:.5f}" for s in fold_scores))
+    if args.smoke:
+        print("smoke OK (not logged)")
+        return
+
+    C_all, _ = choose_c(Xo, y, folds)
+    final = fit_lr(Xo, y, C_all)
+    test_pred = final.decision_function(Xt)
+    w = dict(zip(names, map(float, final.coef_[0])))
+    print("final C", C_all, "| weights:", ", ".join(f"{n}:{v:+.3f}" for n, v in sorted(w.items(), key=lambda x: -abs(x[1]))))
+
+    rec = Ledger().log(
+        args.name, cv, fold_scores=fold_scores, model="stack_logreg",
+        params={"members_set": args.members_set, "own": args.own, "C_outer": chosen, "C_final": C_all,
+                "transform": "logit_rank", "solver": "newton-cholesky", "weights": w},
+        features=names, notes=args.notes, oof=oof, test_pred=test_pred, parent=args.parent,
+        runtime_s=round(time.time() - t0, 1), tags=["stack", "public-banks"] if args.members_set != "own" else ["stack"],
+    )
+    Path("subs").mkdir(exist_ok=True)
+    out = Path("subs") / f"{rec['id']}.csv"
+    pd.DataFrame({"id": ids_test, "is_fraud": 1 / (1 + np.exp(-test_pred))}).to_csv(out, index=False)
+    Ledger().update(rec["id"], submission=str(out))
+    print(f"logged {rec['id']} -> {out}")
+
+
+if __name__ == "__main__":
+    main()
