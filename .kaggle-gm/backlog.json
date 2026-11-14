@@ -206,13 +206,16 @@
   "prob": 0.7,
   "cost": 2.0,
   "gpu_hours": 0.0,
-  "status": "todo",
+  "status": "done",
   "first_experiment": "",
-  "exp_ids": [],
-  "result": "",
+  "exp_ids": [
+   "0008_lgbm-glmboost-valuete"
+  ],
+  "result": "KEEP +0.00061 vs 0004 (5/5)",
   "screen_gain": null,
-  "full_gain": null,
-  "created": "2026-11-14T21:00:52"
+  "full_gain": 0.00061,
+  "created": "2026-11-14T21:00:52",
+  "updated": "2026-11-14T23:00:23"
  },
  {
   "id": 13,

@@ -144,6 +144,30 @@ def value_te_fold(keys, y, tr_idx, n_train, seed):
     return pd.DataFrame(tr_cols), pd.DataFrame(te_cols)
 
 
+
+def glm_offset(Xf, Xf_test, y, tr, cats, te_cols, C=1.0):
+    """GLM-boost start (--glm-init): a logistic regression fitted on the training part of the fold, on the logits of
+    the value-TE columns, standardised raw numerics and one-hot categoricals. Returns its logit for every train row
+    and every test row; the trees then fit only what the GLM gets wrong (LightGBM init_score)."""
+    from scipy.special import logit as _logit
+    from sklearn.linear_model import LogisticRegression
+    from sklearn.preprocessing import OneHotEncoder, StandardScaler
+
+    num = [c for c in Xf.columns if c not in cats]
+
+    def dense(D):
+        return np.column_stack([_logit(np.clip(D[c].to_numpy(float), 1e-5, 1 - 1e-5)) if c in te_cols
+                                else D[c].to_numpy(float) for c in num])
+
+    A, A_te = dense(Xf), dense(Xf_test)
+    sc = StandardScaler().fit(A[tr])
+    oh = OneHotEncoder(handle_unknown="ignore", sparse_output=False).fit(Xf.iloc[tr][cats].astype(str))
+    Z = np.hstack([sc.transform(A), oh.transform(Xf[cats].astype(str))])
+    Z_te = np.hstack([sc.transform(A_te), oh.transform(Xf_test[cats].astype(str))])
+    lr = LogisticRegression(C=C, solver="newton-cholesky", max_iter=200).fit(Z[tr], y[tr])
+    return lr.decision_function(Z), lr.decision_function(Z_te)
+
+
 def add_features(train: pd.DataFrame, test: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Feature engineering hook. Statistics that do not use the target may pool train+test.
     Target-based encodings must be computed out-of-fold (kgkit.features.oof_target_encode)."""
@@ -266,6 +290,8 @@ def main():
     ap.add_argument("--params", type=json.loads, help='JSON overrides, e.g. \'{"num_leaves": 127}\'')
     ap.add_argument("--notes")
     ap.add_argument("--smoke", action="store_true", help="1 fold, 50 rounds, no ledger/submission")
+    ap.add_argument("--glm-init", action="store_true", help="GLM-boost: LightGBM starts from an in-fold logistic "
+                    "regression's logit on the value-TE logits + raw + one-hot (needs --te)")
     ap.add_argument("--parent", help="ledger id of the accepted baseline this run is compared with")
     ap.add_argument("--te", default="", help="value-level nested target encoding: comma list of exact,digit "
                     "(exact values in cents; tens / integer / tenths prefixes), fitted inside each outer fold")
@@ -354,12 +380,25 @@ def main():
                 Xf = pd.concat([X.reset_index(drop=True), te_tr], axis=1)
                 Xf_test = pd.concat([X_test.reset_index(drop=True), te_te], axis=1)
             model = make_model(cfg["model"], task, params, seed, n_classes)
-            model, it = fit(model, cfg["model"], Xf.iloc[tr], y[tr], Xf.iloc[va], y[va], cats, cfg["early_stopping"])
+            if args.glm_init:  # GLM-boost: trees start from the in-fold GLM's logit
+                import lightgbm as lgb
+
+                off, off_te = glm_offset(Xf, Xf_test, y, tr, cats, {k[0] for k in keys})
+                model.fit(Xf.iloc[tr], y[tr], init_score=off[tr], eval_set=[(Xf.iloc[va], y[va])],
+                          eval_init_score=[off[va]], callbacks=[lgb.early_stopping(cfg["early_stopping"], verbose=False)])
+                it = model.best_iteration_
+                raw = lambda Xs, o: 1 / (1 + np.exp(-(model.predict(Xs, raw_score=True) + o)))
+                p_tr, p_va, p_te = raw(Xf.iloc[tr], off[tr]), raw(Xf.iloc[va], off[va]), raw(Xf_test, off_te)
+                print(f"    GLM alone fold {f}: {metric(y[va], off[va]):.5f}", flush=True)
+            else:
+                model, it = fit(model, cfg["model"], Xf.iloc[tr], y[tr], Xf.iloc[va], y[va], cats, cfg["early_stopping"])
+                p_tr, p_va, p_te = (predict(model, task, Xf.iloc[tr]), predict(model, task, Xf.iloc[va]),
+                                    predict(model, task, Xf_test))
             best_iters.append(it)
             if task == "binary" and metric.kind != "label":
-                train_scores.append(float(metric(y[tr], predict(model, task, Xf.iloc[tr]))))
-            oof[va] += predict(model, task, Xf.iloc[va]) / len(cfg["seeds"])
-            test_pred += predict(model, task, Xf_test) / (len(cfg["seeds"]) * len(fold_list))
+                train_scores.append(float(metric(y[tr], p_tr)))
+            oof[va] += p_va / len(cfg["seeds"])
+            test_pred += p_te / (len(cfg["seeds"]) * len(fold_list))
             print(f"  seed {seed} fold {f}: best_iter {it} | {time.time() - t0:.0f}s", flush=True)
     va_mask = np.isin(folds, [f for f, _, _ in fold_list])
 
@@ -395,7 +434,8 @@ def main():
     rec = Ledger().log(
         cfg["name"], cv, fold_scores=fold_scores,
         params={**DEFAULTS[cfg["model"]], **params, **post,
-                **({"te": sorted(te_kinds), "te_alpha": TE_ALPHA, "te_inner_folds": TE_INNER_FOLDS} if keys else {})},
+                **({"te": sorted(te_kinds), "te_alpha": TE_ALPHA, "te_inner_folds": TE_INNER_FOLDS} if keys else {}),
+                **({"glm_init": True} if args.glm_init else {})},
         features=feats + [k[0] for k in keys], model=cfg["model"], notes=cfg["notes"], oof=oof, test_pred=test_pred,
         task=task, seeds=cfg["seeds"], best_iterations=best_iters, runtime_s=round(time.time() - t0, 1),
         parent=args.parent, train_scores=train_scores or None,

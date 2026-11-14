@@ -122,3 +122,6 @@ spline-logistic member, then hill-climb blend.
   saturated; only new information (more target-first LM seeds) can move us. LM on Kaggle T4: kernels/lm_tf/ (vendored
   megayak CC0 lm_member.py, patched fp16), ~6.8 h/fold/T4; seed 11 folds 0-3 running (sessions lm-tf-s11-a/b), fold 4 next.
   Queued GPU kernel -> delete + re-push at once (user preference).
+- 2026-11-14 0008 GLM-boost (`--te exact,digit --glm-init`): 0.95026 (+0.00061 vs 0004, 5/5) = best own single model,
+  but adds +0.000007 to the public stack (0009 discarded): the banks already have GLM-boost. KNOWN BUG (#112):
+  `ledger baseline` returns the last 'keep' in ledger order (0008), not 0007; always pass the baseline id to compare.
