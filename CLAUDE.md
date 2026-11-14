@@ -88,8 +88,29 @@ Facts and assumptions (decided from recon + data, person not available to confir
 - Signal is mostly additive: plain logistic regression 0.9419 vs LightGBM 0.9465. Top features: cvv_retry_count,
   merchant_risk_score, velocity_score, auth_method, is_new_merchant.
 
-Baselines (same folds): 0001 lgbm_baseline 0.94646 (**accepted baseline**), 0002 linear 0.94187, 0003 mlp (see ledger).
+Baselines (same folds): 0001 lgbm_baseline 0.94646, 0002 linear 0.94187, **0003 lgbm_leaves4 0.94770
+(accepted baseline**, +0.00121 vs 0001, 5/5 folds, t=22), mlp_baseline (see ledger).
+Environment note: foreground Bash runs longer than ~6 min got SIGTERM (exit 143); run long training with
+run_in_background. Don't run two CPU-heavy jobs at once (12 threads): the shallow LGBM took 2x longer next to the MLP.
+Ledger gotcha: `ledger decide <id> keep` also makes <id> the accepted baseline; re-set it with `decide <id> baseline`.
 Public SOTA per recon: ~0.9528 OOF / 0.953 LB from shallow GBDT + in-fold digit/value TE + diverse blend.
 
 Next: backlog top items — shallow LGBM (4-8 leaves), in-fold exact-value/digit target encoding, XGB/Cat members,
 spline-logistic member, then hill-climb blend.
+
+### 2026-11-14 — deep EDA (reports/eda.md "Deep EDA", studies/eda_deep/)
+- No leak / no drift confirmed (adv AUC 0.4985, AUC(id) 0.4985). Original data downloaded to data/original/.
+- Signal ~additive: depth-1 GAM within 0.0003-0.0006 of 4 leaves. Interactions/pairwise TE are low priority.
+- Value-level TE is the lever: 2-fold nested screen +0.00126 digit-prefix TE, +0.00205 all value features vs raw.
+  Original-data lookups ~0 (marginals differ a lot from synthetic). Counts +0.0002.
+- Next: backlog #1 full 5-fold run (parent 0003), then GAM / class-conditional density / target-first LM members.
+
+### 2026-11-14 — public work review (reports/public_work_2026-11-14.md)
+- LB (1,785 teams): #1 0.95784, #2 0.95604, #3 0.95568, then a copy band at 0.9539 (47 teams at exactly 0.95388).
+  Public top notebooks are inference-only "ladders" on Strike 9/10 files with no OOF; nested-CV replays confirm little.
+- Honest numbers: self-trained ladder 0.9511 CV (LR→4 leaves→per-value TE→digit keys→seed-bag TE→GLM-boost);
+  logistic stack of 278 public OOF models 0.95261 nested / 0.95306 public. Our 0001-0003 reproduce that ladder's first
+  steps exactly -> our folds very likely equal the public banks' folds (verify the fold column before pooling).
+- Combiners: plain logistic stack on logit-ranks wins; hill climb / nonlinear meta lose 2-5e-4 nested.
+- 2026-11-14 exp 0004 (value TE, `--te exact,digit`): CV 0.94965 (+0.00196 vs 0003, 5/5 folds, t=4.6) KEEP -> baseline.
+  Train AUC 0.95577 (gap 0.006). Public LB 0.95052 (first submission; LB ~ CV + 0.0009). Next: #14 inner early stop + #13 TE seed-bag, then #12 GLM-boost.
