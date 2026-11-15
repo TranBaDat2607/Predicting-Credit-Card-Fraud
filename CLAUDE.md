@@ -159,3 +159,8 @@ spline-logistic member, then hill-climb blend.
   undertrained, it overfits. The validation curve peaks at ep 8-12 (~0.9465) and falls (final 0.94164 / 0.94320) while
   the train loss keeps dropping. The overfit d384 is less correlated with the LMs (Spearman 0.93): fold-0 stack
   +4e-05 (10/10 splits, split noise only), 1/5 of the ROPE. Not promoted (studies/aoarm/). AO-ARM family closed.
+- 2026-11-15 phase "Generative AO-ARM member": the main account's expiring 3.4 GPU-h ran folds 1-4 of the d384 recipe.
+  0018 aoarm-d384-e24 5-fold CV 0.94407 (discard as a single model). 0019 = 0007 + 0018: nested 0.95235, +2.3e-05,
+  4/5 folds, t=0.67, P(equivalent at ROPE)=1.00 -> discard, not submitted. The fold-0 screen (+4e-05) shrank by half.
+  Every generative member (own LM, AO-ARM pre/nopre/d256/d384) lands within ROPE of 0007.
+

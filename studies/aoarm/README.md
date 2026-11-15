@@ -50,3 +50,10 @@ the ROPE (2e-04) and about 1% of the gap to 3rd place (+0.0028).
 left (4.8 h); the best case is +4e-05 nested, too small to submit under the ROPE. The AO-ARM family is saturated: it peaks about 0.001–0.003 below the public LMs, and even our own
 GPT-2 LM, which matches them (0016, 0.94910), adds nothing to the stack (0017, −2.2e-05). No full five-fold run.
 Cost: screen 1 0.86 GPU-h, screen 2 1.70 GPU-h (main account).
+
+**Follow-up: full five-fold run** (folds 1-4: kernel aoarm-d384-e24-f1to4-train, 3.37 GPU-h on the main account's
+expiring quota). 0018 has five-fold CV 0.94407 (folds 0.94164 / 0.94405 / 0.94845 / 0.94562 / 0.94096). The stack
+0019 = 0007 + 0018 reaches nested 0.95235 vs 0.95233: +2.3e-05, 4/5 folds, paired SE 3.4e-05, t = 0.67. That is
+practically equivalent at the ROPE (P = 1.00), so both are discarded and nothing was submitted. The fold-0 screen
+gain of +4.2e-05 halved at full scale.
+
