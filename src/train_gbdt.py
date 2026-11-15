@@ -295,6 +295,8 @@ def main():
     ap.add_argument("--parent", help="ledger id of the accepted baseline this run is compared with")
     ap.add_argument("--te", default="", help="value-level nested target encoding: comma list of exact,digit "
                     "(exact values in cents; tens / integer / tenths prefixes), fitted inside each outer fold")
+    ap.add_argument("--mask-recon", action="store_true", help="add label-free masked-feature reconstruction "
+                    "residuals (src/mask_recon.py: each numeric column predicted from all others, train+test cross-fit)")
     args = ap.parse_args()
     te_kinds = {k for k in args.te.split(",") if k}
     if te_kinds - {"exact", "digit"}:
@@ -335,6 +337,13 @@ def main():
     if train["fold"].isna().any():
         raise SystemExit("some training rows have no fold — regenerate folds.csv")
     train, test = add_features(train, test)
+    if args.mask_recon:
+        from mask_recon import load_or_build
+
+        r_tr, r_te = load_or_build(train.drop(columns=[target, "fold"]), test)
+        train = pd.concat([train.reset_index(drop=True), r_tr], axis=1)
+        test = pd.concat([test.reset_index(drop=True), r_te], axis=1)
+        print(f"mask-recon: +{r_tr.shape[1]} columns")
 
     y_raw = train[target]
     task = infer_task(y_raw) if cfg["task"] == "auto" else cfg["task"]
