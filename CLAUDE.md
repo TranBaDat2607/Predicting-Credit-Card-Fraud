@@ -142,3 +142,7 @@ spline-logistic member, then hill-climb blend.
 - 2026-11-15 LM seed 11 complete (fold 4 0.94623): 0016 pooled 0.94910 (discard); stack 0007 + 0016 = 0017,
   -2.2e-05, 0/5 folds (discard, not submitted). Session c cost 6.68 GPU-h; seed-12 fold 0 (0.94697) sits unused in
   data/ext/kout-lm-tf-s11-c (needs 4 more folds, ~3 sessions; not worth it given 0017).
+- 2026-11-15 studies/row_copy: original-row fragments are not copied (pair co-occurrence = chance, ratio
+  0.97-1.05). With this, every honest lever tried lands within +/-3e-05 of 0007 (own LM, masking features,
+  masked MLP, GLM-boost, row copies). Top 3 (0.95568) is +0.0028 above our honest LB 0.95292: not reachable
+  without fitting the public LB.
