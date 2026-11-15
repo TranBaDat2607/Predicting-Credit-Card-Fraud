@@ -152,3 +152,10 @@ spline-logistic member, then hill-climb blend.
   specific couplings (velocity x txn_count / hours, amount x merchant_risk). studies/classcond: GBDT pseudo-
   likelihood +0.00011 on 0008 (5/5) but -0.00002 on the stack: the LMs hold it. Next: from-scratch any-order
   generative transformer, label-free pretraining on train+test, bagged seeds (no public member does this).
+- 2026-11-15 AO-ARM (src/train_aoarm.py: from-scratch any-order transformer, digit tokens, label-free pretraining
+  on train+test, Bayes over K orders). Kaggle T4 1.6 min/epoch (d256 L6). Screen 1, fold 0, 16 epochs:
+  pretrained 0.94658, none 0.94630 (public LMs 0.9475-0.9492). Fold-0 stack check (work/probe_fold0_member.py):
+  -8e-06 / +6e-06, Spearman 0.96 with megayak's LM. Screen 2 (d384 x 24 ep, d256 x 40 ep, 1.70 GPU-h): NOT
+  undertrained, it overfits. The validation curve peaks at ep 8-12 (~0.9465) and falls (final 0.94164 / 0.94320) while
+  the train loss keeps dropping. The overfit d384 is less correlated with the LMs (Spearman 0.93): fold-0 stack
+  +4e-05 (10/10 splits, split noise only), 1/5 of the ROPE. Not promoted (studies/aoarm/). AO-ARM family closed.
