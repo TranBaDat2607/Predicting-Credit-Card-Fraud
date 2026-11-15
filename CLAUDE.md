@@ -134,3 +134,8 @@ spline-logistic member, then hill-climb blend.
   label-free masked-feature reconstruction residuals (src/mask_recon.py, `train_gbdt.py --mask-recon`). 0010 =
   0008 + recon: +3e-05 (t=0.27) discard; 0011 = 0007 stack + 0010: +1e-05 (t=1.0) discard, not submitted. Value TE
   and the LMs already hold what reconstruction measures. Untested: input masking as NN/LM training augmentation.
+- 2026-11-15 phase "MLP member with input-masking augmentation": src/train_mlp.py (torch CPU, 3x256, quantile
+  numerics + nested value TE + one-hot, 12 fixed epochs, ~3.5 min/fold locally; GPU not worth it at this size).
+  0012 control 0.94904 (> every public RealMLP); 0013 recon masking p=0.15 (hidden cell -> x-hat, its TE zeroed,
+  indicator) 0.94902, t=0.27, Spearman 0.996 with 0012: discard. Stack +0012 / +0013: -3e-06 / -5e-06 (0014/0015
+  discard). Ledger: the 'keep' on 0012 made it the accepted baseline; the competition reference stays 0007.
