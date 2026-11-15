@@ -23,7 +23,7 @@
   "eval_groups": "",
   "public_lb_n": 60000,
   "rope": 0.0002,
-  "phase": "value-level encodings",
+  "phase": "MLP member with input-masking augmentation",
   "notes": [
     "2026-11-14 recon: metric ROC AUC confirmed by 6+ independent S6E11 repos; submission = id,is_fraud probability (sample_submission constant 0.0166995 = train prior).",
     "UNVERIFIED (Kaggle pages are JS-rendered and CLI was unavailable to recon): deadline 2026-11-30 (Playground monthly convention), daily_submissions 5, final_submissions 2, public_lb_n ~20% of 299,984 test rows.",

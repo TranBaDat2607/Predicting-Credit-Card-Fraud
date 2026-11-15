@@ -46,7 +46,7 @@ The overtrained d384 model is weaker alone but less correlated with the LMs, so 
 only the split noise on one fold's rows, not fold-to-fold or seed noise. Even at face value, +4e-05 is a fifth of
 the ROPE (2e-04) and about 1% of the gap to 3rd place (+0.0028).
 
-**Decision.** Not promoted. A full five-fold d384 run costs about 4.5 quota-hours, more than the main account has
-left (3.4 h); the best case is +4e-05 nested, too small to submit under the ROPE. The AO-ARM family is saturated: it peaks about 0.001–0.003 below the public LMs, and even our own
+**Decision.** Not promoted. A full five-fold d384 run costs about 4.5 quota-hours, nearly all the main account has
+left (4.8 h); the best case is +4e-05 nested, too small to submit under the ROPE. The AO-ARM family is saturated: it peaks about 0.001–0.003 below the public LMs, and even our own
 GPT-2 LM, which matches them (0016, 0.94910), adds nothing to the stack (0017, −2.2e-05). No full five-fold run.
 Cost: screen 1 0.86 GPU-h, screen 2 1.70 GPU-h (main account).
