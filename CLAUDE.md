@@ -125,3 +125,8 @@ spline-logistic member, then hill-climb blend.
 - 2026-11-14 0008 GLM-boost (`--te exact,digit --glm-init`): 0.95026 (+0.00061 vs 0004, 5/5) = best own single model,
   but adds +0.000007 to the public stack (0009 discarded): the banks already have GLM-boost. KNOWN BUG (#112):
   `ledger baseline` returns the last 'keep' in ledger order (0008), not 0007; always pass the baseline id to compare.
+- 2026-11-15 own target-first LM seed 11 (kernels/lm_tf, sessions a/b/c, src/assemble_lm.py): folds 0-3 0.94622 /
+  0.94907 / 0.95518 / 0.94888, the weakest of the 5 LMs (megayak's same code is ~0.001-0.002 better; fp16 on T4?).
+  Cross-fit stack on folds 0-3, 'all' set +/- this LM: -0.00001..-0.00002 (work/probe_lm_partial.py). More LM seeds
+  of this recipe will not move the stack. Fold 4 (session c, + seed-12 fold 0 on gpu1) finishing ~07:00 UTC only to
+  log the member. Plugin issue #114: gpu collect charges hand-written kernels ~0 GPU-hours (A ran 7.67 h).
