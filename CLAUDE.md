@@ -130,3 +130,7 @@ spline-logistic member, then hill-climb blend.
   Cross-fit stack on folds 0-3, 'all' set +/- this LM: -0.00001..-0.00002 (work/probe_lm_partial.py). More LM seeds
   of this recipe will not move the stack. Fold 4 (session c, + seed-12 fold 0 on gpu1) finishing ~07:00 UTC only to
   log the member. Plugin issue #114: gpu collect charges hand-written kernels ~0 GPU-hours (A ran 7.67 h).
+- 2026-11-15 masking (user idea; studies/masking/): sentinel/clip/repeat flags, copied-from-original flags, and
+  label-free masked-feature reconstruction residuals (src/mask_recon.py, `train_gbdt.py --mask-recon`). 0010 =
+  0008 + recon: +3e-05 (t=0.27) discard; 0011 = 0007 stack + 0010: +1e-05 (t=1.0) discard, not submitted. Value TE
+  and the LMs already hold what reconstruction measures. Untested: input masking as NN/LM training augmentation.
