@@ -139,3 +139,6 @@ spline-logistic member, then hill-climb blend.
   0012 control 0.94904 (> every public RealMLP); 0013 recon masking p=0.15 (hidden cell -> x-hat, its TE zeroed,
   indicator) 0.94902, t=0.27, Spearman 0.996 with 0012: discard. Stack +0012 / +0013: -3e-06 / -5e-06 (0014/0015
   discard). Ledger: the 'keep' on 0012 made it the accepted baseline; the competition reference stays 0007.
+- 2026-11-15 LM seed 11 complete (fold 4 0.94623): 0016 pooled 0.94910 (discard); stack 0007 + 0016 = 0017,
+  -2.2e-05, 0/5 folds (discard, not submitted). Session c cost 6.68 GPU-h; seed-12 fold 0 (0.94697) sits unused in
+  data/ext/kout-lm-tf-s11-c (needs 4 more folds, ~3 sessions; not worth it given 0017).
