@@ -146,3 +146,9 @@ spline-logistic member, then hill-climb blend.
   0.97-1.05). With this, every honest lever tried lands within +/-3e-05 of 0007 (own LM, masking features,
   masked MLP, GLM-boost, row copies). Top 3 (0.95568) is +0.0028 above our honest LB 0.95292: not reachable
   without fitting the public LB.
+- 2026-11-15 generative direction (user: "search the internet, do EDA, figure it out"). S6E10 write-ups: winners =
+  generative P(x|y) models (target-first GPT-2; 4th AO-ARM from scratch + pretraining on all rows incl. test; 7th
+  bagged long-trained generative transformer). studies/generative_eda (figures reports/figures/gen_*.png): class-
+  specific couplings (velocity x txn_count / hours, amount x merchant_risk). studies/classcond: GBDT pseudo-
+  likelihood +0.00011 on 0008 (5/5) but -0.00002 on the stack: the LMs hold it. Next: from-scratch any-order
+  generative transformer, label-free pretraining on train+test, bagged seeds (no public member does this).
