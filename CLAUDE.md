@@ -164,3 +164,8 @@ spline-logistic member, then hill-climb blend.
   4/5 folds, t=0.67, P(equivalent at ROPE)=1.00 -> discard, not submitted. The fold-0 screen (+4e-05) shrank by half.
   Every generative member (own LM, AO-ARM pre/nopre/d256/d384) lands within ROPE of 0007.
 
+- 2026-11-16 re-recon with the Kaggle CLI (reports/recon.md, reports/pages/): **10 submissions/day** (not 5), 2 finals,
+  teams of 3, merger deadline = 2026-11-30, external data allowed. LB 1,927 teams; we are 337th (0.95292). The 0.9542
+  public tier = probe ladders steered by a regression model of the public board (authors expect them to lose on private).
+  Unpooled different-family OOF banks: alexchilton/s6e11-oof-predictions (RealMLP, TabM, spline GLM), amanatar
+  rank1-q17 bundle (16 models), davutkursun's RealMLP. Hedge idea for finals: average two independently built stacks (757897).

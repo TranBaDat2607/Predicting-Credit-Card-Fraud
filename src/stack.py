@@ -63,8 +63,32 @@ PUBLIC["series"] = [
     ("ser_wide_lm_stack", SER / "wide_lm_stack_nested.npy", SER / "wide_lm_stack_test.npy"),
     ("ser_wide_stack", SER / "wide_stack_nested.npy", SER / "wide_stack_test.npy"),
 ] + [(f"ser_gb_s{i}", SER / f"gb_s{i}_oof.npy", SER / f"gb_s{i}_full.npy") for i in range(5)]
+# alexchilton/s6e11-oof-predictions: 38 members keyed by fingerprint (oof_manifest.json). Its folds are
+# StratifiedKFold(5, shuffle=True, random_state=42).split(X, y) (no fold file; re-derived in check_folds). CAVEAT: its GBDT and
+# TabM members early-stop on the scored fold, so their OOFs are slightly optimistic. The spline GLM is bank_glm_sb (rho 1.0).
+ALEX = EXT / "s6e11-oof-predictions"
+_ALEX_DUP = {"spline_glm_88df84742d"}
+PUBLIC["alex"] = ([(f"alex_{k}", ALEX / f"oof_{k}.npy", ALEX / f"test_{k}.npy")
+                   for k in json.loads((ALEX / "oof_manifest.json").read_text()) if k not in _ALEX_DUP]
+                  if (ALEX / "oof_manifest.json").exists() else [])
+# amanatar/s6e11-rank1-q17-meta-bundle: 16 streams in one npz (with a fold column). Left out: the 0.95370 anchor (a replay of a
+# public-probed file) and six streams already in "all" (rho 1.0: the four LMs, gbn_bag5_w512, gb_bag5).
+Q17 = EXT / "s6e11-rank1-q17-meta-bundle/rank1_q17_streams.npz"
+PUBLIC["q17"] = [(f"q17_{n}", f"{Q17}:oof_{n}", f"{Q17}:test_{n}") for n in [
+    "tabpfn_slimypunk_tp1", "sadam_tabpfn_100k_tp3", "yekenot_realmlp", "alex_glm_gen", "daoviet_gpdvae",
+    "sameer_glm10f", "sadam_v6_gb_xgb", "sadam_v6_gb_lgb", "sadam_v4_cat", "megayak_shallow_tree"]]
 SETS = {"core": ["core", "lm"], "wide": ["core", "ms17", "lm"], "all": ["bank_all", "ms17", "lm", "series"],
         "all_nostack": ["bank_all", "ms17", "lm"], "own": []}
+
+
+def load_pred(spec) -> np.ndarray:
+    """a .npy path, or 'file.npz:key'"""
+    s = str(spec)
+    if ".npz:" in s:
+        f, k = s.split(":", 1)
+        with np.load(f, allow_pickle=False) as z:
+            return z[k]
+    return np.load(spec, allow_pickle=False)
 
 
 def logit_rank(v: np.ndarray) -> np.ndarray:
@@ -72,11 +96,20 @@ def logit_rank(v: np.ndarray) -> np.ndarray:
     return logit((r - 0.5) / len(v)).astype(np.float32)
 
 
-def check_folds(folds: np.ndarray) -> None:
+def check_folds(folds: np.ndarray, y: np.ndarray, added=()) -> None:
     fb = pd.read_csv(BANK / "folds.csv")
     assert (fb["fold"].to_numpy() == folds).all(), "oof-bank folds differ from data/folds.csv"
     for f in (MS / "fold_ids.npy", EXT / "s6e11-gpt2-target-first-oof/fold_ids.npy"):
         assert (np.load(f, allow_pickle=False) == folds).all(), f"{f} folds differ from data/folds.csv"
+    if "q17" in added:
+        with np.load(Q17, allow_pickle=False) as z:
+            assert (z["folds"] == folds).all() and (z["y_train"] == y).all(), "q17 bundle folds/labels differ"
+    if "alex" in added:  # alexchilton's split, re-derived from his code: StratifiedKFold(5, True, 42).split(X, y)
+        from sklearn.model_selection import StratifiedKFold
+        f2 = np.empty(len(y), int)
+        for k, (_, va) in enumerate(StratifiedKFold(5, shuffle=True, random_state=42).split(np.zeros(len(y)), y)):
+            f2[va] = k
+        assert (f2 == folds).all(), "alexchilton's split differs from data/folds.csv"
 
 
 def fit_lr(X, y, C):
@@ -102,6 +135,7 @@ def main():
     ap.add_argument("--name", required=True)
     ap.add_argument("--members-set", default="core", choices=list(SETS))
     ap.add_argument("--own", nargs="*", default=["0004_lgbm-leaves4-valuete"], help="ledger ids of our members")
+    ap.add_argument("--add", nargs="*", default=[], choices=["alex", "q17"], help="extra public sets on top of --members-set")
     ap.add_argument("--parent", default=None)
     ap.add_argument("--notes", default="")
     ap.add_argument("--smoke", action="store_true")
@@ -111,16 +145,16 @@ def main():
     y = pd.read_csv("data/train.csv", usecols=["is_fraud"])["is_fraud"].to_numpy().astype(int)
     ids_test = pd.read_csv("data/test.csv", usecols=["id"])["id"].to_numpy()
     folds = pd.read_csv("data/folds.csv")["fold"].to_numpy()
-    check_folds(folds)
+    check_folds(folds, y, args.add)
 
     members = []
     for eid in args.own:
         members.append((f"own_{eid}", Path("artifacts") / eid / "oof.npy", Path("artifacts") / eid / "test.npy"))
-    for s in SETS[args.members_set]:
+    for s in SETS[args.members_set] + args.add:
         members += PUBLIC[s]
     names, Xo, Xt = [], [], []
     for name, fo, ft in members:
-        o, t = np.load(fo, allow_pickle=False).astype(np.float64), np.load(ft, allow_pickle=False).astype(np.float64)
+        o, t = load_pred(fo).astype(np.float64), load_pred(ft).astype(np.float64)
         assert o.shape == (len(y),) and t.shape == (len(ids_test),), (name, o.shape, t.shape)
         names.append(name)
         Xo.append(logit_rank(o))
