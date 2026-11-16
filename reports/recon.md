@@ -1,218 +1,215 @@
 # playground-series-s6e11 — recon ("Predicting Credit Card Fraud")
 
-Recon date: 2026-11-14. Bash/Kaggle CLI was **not available** to this recon (permission denied), and the
-Kaggle website pages are JavaScript-rendered: WebFetch returned only page titles. Facts below come from
-(a) the downloaded data files read directly, and (b) 8+ public GitHub repos of S6E11 participants. Items
-marked **[UNVERIFIED]** must be confirmed with `kaggle competitions submission-limits ... --json` /
-`kgkit pages` or the website.
+First recon 2026-11-14 (no Bash: GitHub repos and data files only). **Re-recon 2026-11-16 with the Kaggle CLI
+2.2.5** (installed in the `ps-s6e11` env, authenticated as the main account): the competition pages (saved
+to `reports/pages/`), `submission-limits`, the full leaderboard (`kgkit standing`), the top 25 notebooks by
+score and by votes, and all 23 forum topics (`kgkit discussions sync`, the 13 substantive threads read in
+full). Every fact that was **[UNVERIFIED]** in the first recon is now checked; changes are marked **(changed)**.
 
 ## TL;DR
-- **Task:** binary classification on synthetic tabular data. Predict `is_fraud` (rare, **1.67%**
-  positive, about 11.7k positives in 700k train rows). **Metric: ROC AUC**. Submit `id,is_fraud`
-  probabilities (ranking is all that matters).
-- **What wins here:** shallow GBDTs (LightGBM `num_leaves`≈4, depth 3–4) plus **digit/value-level target
-  encoding** of the quantized numeric columns (measured +0.0026, the single biggest lever reported), a
-  **"target-first" GPT-2 / LM over serialized rows** (+0.0018), and logit/rank-space blending of many
-  diverse members. Raw GBDT OOF is about 0.946; strong self-built stacks about 0.9527; public LB top is
-  about 0.9533–0.9539.
-- **Original data:** generated from Kaggle dataset **"Credit Card Fraud Detection 2026"**
-  (`uditjain13/credit-card-fraud-detection-2026`, ~20k rows). Reported value: small. Value-lookup
-  features gave +0.00015, and appending its rows as training data gave nothing.
-- **Biggest risks:** (1) the top of the public LB is a blend-of-public-blends race separated by 1e-5.
-  That is far below public-LB noise (estimated ±0.00035), so expect **high rank shake-up at the top**.
-  (2) Overfitting to the public LB by using fitted blend weights. (3) Leaky target encoding: one author
-  measured +0.030 CV inflation from naive TE.
-- **First 3 experiments:** (1) 5-fold stratified LightGBM baseline at num_leaves=4 vs 31 on raw features
-  (expected about 0.946). (2) Add OOF-nested digit-prefix / exact-value target encodings (expect +0.002
-  to +0.003). (3) Add original-data value lookups and an XGB/CatBoost member, then rank/logit blend.
+- **Task:** binary classification on synthetic tabular data. Predict `is_fraud` (1.67% positive, ~11.7k
+  positives in 699,960 train rows). **Metric: ROC AUC** (official evaluation page). Submit `id,is_fraud`
+  probabilities; only the ranking matters.
+- **What wins honestly:** the signal is close to additive. A GLM on nested per-value + digit-key target
+  encodings carries ~95% of it; 4-leaf GBDTs boosted from the GLM logit add ~+0.0006; a **target-first
+  GPT-2 LM** is the single most valuable diverse member (one LM is worth more than 38–70 tree/GLM members in
+  three independent stacks). Honest ceiling of the public members: **~0.9526 nested CV** (goodpjw2008's
+  wide LM stack, 0.95257). Ours: 0007 = 0.95233 nested / 0.95292 public.
+- **The public top is LB-fitted (changed):** the 0.9542 tier (goodpjw2008 "LM Ladder", areebbb "Two
+  Families", asteriospanoras) is built from probe ladders steered by a *regression model of the public
+  board* fitted on 50–76 scored files. Their own authors say the CV-best version scores 0.95387 public and
+  that the 0.9542 files are expected to **lose ~5 points (5e-5) on private** against their CV-led files.
+- **Biggest risks:** (1) public-board noise ±0.003 for a single file, ±0.0003 for a close pair (yashteotia,
+  300 resamples of 60k rows); the top band will reshuffle. (2) Fitting the public 20%: simulated probing gives
+  +0.00027 public / −0.00010 private (discussion 757897). (3) Leaky TE: CV 0.98 vs held-out 0.87.
+- **Next 3 levers (changed, given where we stand):** (1) new *different-family* public members we do not
+  pool yet: RealMLP/TabM/spline-GLM banks (alexchilton, davutkursun, yekenot RealMLP 0.95151 public) and
+  amanatar's 16-model q17 bundle; (2) a 2nd GPT-2 seed / GPT-2-medium-style LM (the only ladder rung that
+  won on both boards per asteriospanoras); (3) finals = one nested-CV-best stack + one hedge, never a
+  probe-ladder file.
 
 ## Metric
-- **ROC AUC**, higher is better. It was stated in every S6E11 repo found (mrjohnsonsea, elm-as/PCCF,
-  jamesaycheese, abdallahh07, BTwiiin, t1tsl0ver, Nguyen-XuanTung, elevenp1gff). The official Evaluation
-  page text was not retrieved [UNVERIFIED verbatim].
-- Implementation: `sklearn.metrics.roc_auc_score(y, p)`, or `kgkit` metric `auc`.
-- Only the ranking of predictions matters, so calibration and thresholds are irrelevant. Blend in
-  **rank or logit space**. One author measured logit blend 0.95302 vs rank average 0.95297 on the
-  public LB.
-- Submission format (from `data/sample_submission.csv`):
-  ```
-  id,is_fraud
-  699960,0.016699525687182123
-  ```
-  The constant 0.0166995 equals the train prior. 299,984 rows; ids continue from train (test ids start
-  at 699960).
+- Official text (`reports/pages/evaluation.md`): *"Submissions are evaluated on area under the ROC curve
+  between the predicted probability and the observed target."* **Verified.**
+- Implementation: `sklearn.metrics.roc_auc_score(y, p)`; `src/metric.py` is a rank-based AUC.
+- Rank-only metric: calibration, thresholds and class weights do not matter. Blend in **logit-rank space**;
+  a logistic stack on logit-ranks beats hill climbing, NNLS, pairwise-AUC weights, gated experts and
+  nonlinear meta-models by 2–56e-5 on nested CV (asteriospanoras v11, davutkursun V9, yashteotia).
+- Submission format: `id,is_fraud`, 299,984 rows, test ids start at 699960.
 
 ## Data
-| File | Rows (per repos) | Columns |
+| File | Rows | Columns |
 |---|---|---|
-| train.csv (98.5 MB) | 699,960 | `id` + 24 features + `is_fraud` (stored as float `0.0`/`1.0`) |
+| train.csv (98.5 MB) | 699,960 | `id` + 24 features + `is_fraud` (float 0.0/1.0) |
 | test.csv (41.1 MB) | 299,984 | `id` + 24 features |
 | sample_submission.csv (8.4 MB) | 299,984 | `id,is_fraud` |
 
-File sizes come from an earlier `kaggle competitions files` call (created 2026-08-31). I read the
-headers and first rows myself. Row counts are from repos (jamesaycheese, elevenp1gff, mrjohnsonsea all
-agree). I did not count them locally.
+- Data page (verified): train and test were *"inspired by"* **Credit Card Fraud Detection 2026**
+  (`uditjain13/credit-card-fraud-detection-2026`); *"Feature distributions are close to, but not exactly the
+  same, as the original."* The original card says it is itself fully synthetic (NumPy-generated; `gen.py`
+  not included; discussions 754664, 758312).
+- Features (24): 6 continuous numerics with ≤2 decimals (`amount_usd`, `hours_since_last_txn`,
+  `distance_from_home_km`, `account_balance_usd`, `velocity_score`, `merchant_risk_score`), 7 integer counts
+  (`txn_count_last_24h`, `card_age_months`, `customer_age`, `cvv_retry_count`, `time_of_day_hour`,
+  `day_of_week`, `prior_disputes`), 5 string categoricals (`merchant_category`, `card_type`, `auth_method`,
+  `channel`, `device_type`), 6 boolean strings (`is_foreign_transaction`, `is_new_merchant`, `used_vpn`,
+  `ip_country_mismatch`, `billing_shipping_mismatch`, `is_ai_generated_scam_attempt`).
+- One row = one transaction; no customer/card id. No missing values, no duplicates, adversarial AUC 0.4985
+  (our EDA, `reports/eda.md`).
+- Generator fingerprints (discussion 759313): `account_balance_usd` has ~43k distinct values, one repeats
+  974 times, and repeated values carry their own fraud rate (0.87%–2.46% in the top 10); the first decimal
+  digit of `hours_since_last_txn` / `velocity_score` shifts the fraud rate 1.75x (chi² p<1e-57). These are
+  what per-value and digit-key TE exploit.
+- "Impossible" channel × device pairs (POS + Windows PC, Online + POS Terminal, ...) also occur in the
+  original data, at fraud rates 1.2–2.1% (discussion 754866). Keep them; nothing to clean.
 
-Features (24):
-- Numeric, continuous (2 decimals max): `amount_usd`, `hours_since_last_txn`, `distance_from_home_km`,
-  `account_balance_usd` (~50k unique), `velocity_score` (666 unique), `merchant_risk_score` (950 unique).
-- Numeric, integer/count: `txn_count_last_24h`, `card_age_months`, `customer_age`, `cvv_retry_count`,
-  `time_of_day_hour`, `day_of_week`, `prior_disputes`.
-- Categorical (string): `merchant_category` (Groceries, Online Retail, Utilities, Electronics,
-  Healthcare, Fuel, Travel, Gaming, ...), `card_type` (Visa, Mastercard, RuPay, ...), `auth_method`
-  (OTP, PIN, 3D Secure, No Authentication, ...), `channel` (POS, In-App, Online, ATM, Contactless,
-  ...), `device_type` (iPhone, Android Phone, Tablet, Windows PC, POS Terminal, ...).
-- Boolean (`True`/`False` strings): `is_foreign_transaction`, `is_new_merchant`, `used_vpn`,
-  `ip_country_mismatch`, `billing_shipping_mismatch`, `is_ai_generated_scam_attempt`.
-- Unit of prediction: one transaction. There is no customer/card id, so no natural grouping.
-- Split construction: random (Playground standard). elevenp1gff checked 10 id blocks for drift: max
-  |z| = 0.014, homogeneous. Still run `kgkit adv` to confirm.
-- Strongest single features (single-feature AUC, jamesaycheese): `merchant_risk_score` ~0.75,
-  `velocity_score` ~0.71, `cvv_retry_count` ~0.71, `is_new_merchant` ~0.64.
-  `cvv_retry_count>=1` is 8.27% of rows but 48.8% of fraud. `cvv_retry_count=2` has about 25x the base
-  rate (elevenp1gff).
+## Rules & constraints (all verified 2026-11-16 from `reports/pages/rules.md` and the API)
+| Item | Value |
+|---|---|
+| Code competition | No: CSV upload |
+| Daily submissions | **10 (changed from the assumed 5)**: rules 2.2.a; `submission-limits` returns `numAllowedNow: 10` |
+| Final selections | 2 (rules 2.2.b) |
+| Start / deadline | 2026-11-01 / **2026-11-30 23:59 UTC** (timeline page) |
+| Entry and team-merger deadline | Same as the final deadline (2026-11-30) |
+| Team size | Max 3; merged team's submission count must be ≤ 10 × days running |
+| External data | **Allowed** if public and free / "reasonably accessible to all" (rules 2.6); public OOF banks and the original data qualify |
+| Accounts | Submissions from one account only (rules 3.5.a); no private sharing of code/data outside the team (3.5.d, 3.6.a) |
+| Data licence | CC BY 4.0; data must not be redistributed to non-participants (rules 2.4.b) |
+| Prizes | Kaggle merchandise for 1st–3rd, once per person across the series. No medals or points (Playground) |
+| Winner obligations | Deliver training + inference code and environment description (rules 2.8) |
+| Public/private split | Not stated on any page. Public notebooks assume 20% / 80% (60k / 240k rows); kept as an assumption |
 
-## Rules & constraints
-| Item | Value | Status |
-|---|---|---|
-| Code competition | No (CSV upload) | Playground convention; sample_submission upload format [likely] |
-| Daily submissions | 5 | [UNVERIFIED] Playground default. Run `kaggle competitions submission-limits` |
-| Final selections | 2 | [UNVERIFIED] |
-| Deadline | **2026-11-30 23:59 UTC** | [UNVERIFIED]. Monthly Playground convention (Nov 1 to Nov 30). No source found |
-| Team size / merger deadline | unknown | [UNVERIFIED]. Playground usually allows teams up to 3 and a merger deadline ~1 week before end |
-| External data | Original dataset used openly in public notebooks | [UNVERIFIED] on the rules page. Playground normally allows freely available data |
-| Prizes / medals | Swag for top 3 ("3 Swag", elevenp1gff). **No medals** (Playground) | partly verified |
-| Rules acceptance | An earlier `kaggle competitions download` returned **403**. The rules may not have been accepted for this account (data later appeared in `data/`, so possibly resolved) | confirm |
-| Participants | ~1,100–1,300 teams (elevenp1gff: 1,103; elm-as: rank 26 of 1,294) | repos |
+## Validation plan (unchanged; frozen)
+- **StratifiedKFold(5, shuffle=True, random_state=42)** on `is_fraud` → `data/folds.csv`. This is the
+  community's shared split: every public OOF bank uses it (checked row for row on 2026-11-14), so public
+  members are poolable as long as each source's fold column is checked again.
+- Stacks are scored by **nested CV** (stacker fitted on 4 folds, scored on the 5th). Treat gains under the
+  ROPE (2e-4) as noise; paired per-fold deltas decide.
+- All target encodings nested inside the training folds. Measured cost of getting it wrong: fold 0 "scores"
+  0.981 (yashteotia) / CV 0.9828 vs held-out 0.8675 (davutkursun). A label-shuffle test should give ~0.5.
+- CV↔LB for honest pipelines tracks well: yashteotia 0.95110 / 0.95110, davutkursun across 5 submissions
+  same direction, zohrab within ±30e-5 over 5 submissions, ours 0.95233 → 0.95292.
 
-## Validation plan
-- **5-fold StratifiedKFold on `is_fraud`, fixed seed, saved to `data/folds.csv`**, shared by every
-  model so OOFs are blendable. Use 10 folds or repeated 5-fold for final blend-weight decisions.
-- Rationale: test is a random i.i.d. split of the same synthetic generator (no time, no groups, id
-  blocks homogeneous). OOF AUC on 700k rows / 11.7k positives is a far better estimate than the public
-  LB (~60k rows / ~1k positives).
-- Noise floor: with ~11.7k positives, OOF AUC SE is roughly 0.001 in absolute terms, but paired
-  differences between correlated models are much tighter. Use paired bootstrap (`kgkit compare`) and
-  treat gains under 0.0002 as noise (rope set to 0.0002).
-- **All target encodings must be nested inside the training folds** (elm-as measured about 0.030 CV
-  inflation from naive TE). Original-data lookups are safe (an external table).
-- CV vs LB: self-built pipelines track closely (elevenp1gff: OOF 0.95277 vs LB 0.95285; elm-as: OOF
-  0.9486 vs LB 0.94835). Ranking among *similar* candidates was only moderately consistent (Spearman
-  0.70; the OOF-best was LB-worst of 5), so do not chase LB differences under ~0.0003.
+## Leaderboard (2026-11-16, `kgkit standing`)
+- **1,927 teams.** #1 0.95931, #2 0.95725, #3 0.95568, #4 0.95499, then a dense band: ~0.9544 (#5–#10) and
+  a copy band at **0.95426** (≥6 teams at exactly that score), sitting just above the best public notebooks
+  (0.95421–0.95422).
+- **Us: rank 337 / 1,927 (top 17.5%), 0.95292** (0007). The honest public-member ceiling (~0.9526 nested,
+  ~0.9530 public) sits around rank 300–350; everything above ~0.9535 is a probe ladder or a blend of them.
+- #1–#4 are 0.0008–0.0050 above the public notebooks. Nothing public explains them; at public noise ±0.003
+  for a single file, part of that can be luck on 60k rows, the rest unpublished members or heavier public
+  fitting. Not reachable by any honest lever we have measured.
 
 ## Prior art
-### Public notebooks / repos (scores are authors' claims unless noted)
-| Source | Approach | CV / OOF | Public LB |
-|---|---|---|---|
-| Kaggle code tab, score-sorted (via search snippet) | "LB 0.95354" copy of Areeb Ali's notebook; top scores ~0.9539 | — | ~0.9535–0.9539 |
-| [moranzavdi "S6E11 Grandmaster Ladder LB 0.95330"](https://www.kaggle.com/code/moranzavdi/s6e11-grandmaster-ladder-lb-0-95330) (mirrored at [Geek-Data-AI-ML-Research](https://github.com/Geek-Data-AI-ML-Research/Predicting-Credit-Card-Fraud)) | Loads a **frozen CSV** (does not retrain). Stack of public OOF banks, rank-logit PCHIP mapping, NADE/kNN/graph/LM members | not given | 0.95330 |
-| [areebbb "Wide Stack + Shallow-Tree Fusion · 0.95300"](https://www.kaggle.com/code/areebbb/s6e11-wide-stack-shallow-tree-fusion-0-95300) | wide stack of public members + shallow trees | ? | 0.95300 |
-| [sameershaikh27 "Wide Pooled Stack · Every Bank Found"](https://www.kaggle.com/code/sameershaikh27/s6e11-fraud-wide-pooled-stack-every-bank-found) | pooled stack of public OOF banks | ? | ? |
-| [malyshevdanil "Fraud Signal Lab (GPT-2 and GLM fusion)"](https://www.kaggle.com/code/malyshevdanil/fraud-signal-lab-gpt-2-and-glm-fusion) | GPT-2 LM over serialized rows + GLM | ? | ? |
-| [elevenp1gff/s6e11-credit-card-fraud](https://github.com/elevenp1gff/s6e11-credit-card-fraud) | Digit-prefix TE (+0.0026), GPT-2 target-first (+0.0018, 5-fold OOF 0.9493 alone, ~20h on NPU), logit blend 0.6 self + 0.4 public stack | 0.952765 | 0.95302 (rank 20/1103) |
-| [elm-as/PCCF](https://github.com/elm-as/PCCF) | Cents/tenths/Benford digit features, nested Bayesian TE (m=20), shallow LGBM (depth 3, 8 leaves) / CatBoost (depth 4, l2=12) / XGB (depth 3), Nelder-Mead rank-logit blend | 0.9486 (own) | 0.94835 own; 0.95331 with public blends (#26/1294) |
-| [jamesaycheese/kaggle-credit-card-fraud](https://github.com/jamesaycheese/kaggle-credit-card-fraud) | 5-fold stratified. LGBM 0.94499 / CatBoost 0.94548 / XGB 0.94659 raw; +orig lookups 0.94674; +in-fold TE of features and 28 pairs 0.94740 | 0.947x | 0.94843 |
-| [t1tsl0ver/nov_swag_kaggle](https://github.com/t1tsl0ver/nov_swag_kaggle) | LGBM num_leaves=4; 165 engineered features hurt (0.9408 vs 0.9462) | 0.946175 | — |
-| [BTwiiin/fraud_detection](https://github.com/BTwiiin/fraud_detection) | CatBoost 0.946094; 3-model blend 0.946414 | 0.9464 | — |
-| [mrjohnsonsea/playground-series-s6e11](https://github.com/mrjohnsonsea/playground-series-s6e11) | XGB tuned depth 3, lr 0.044, ~1300 trees, spw 2.3 | 0.9472 (5-fold) | — |
+### Notebooks (score = Kaggle's best public score on record; claims in titles marked)
+| Notebook | What it is | Public |
+|---|---|---|
+| asteriospanoras/s6e11-lb-0-95422-this-score-is-not-real | Rebuilds every public ladder byte for byte and scores each step on nested OOF. Its own `submission.csv` is steered by a public-board model; expected −5e-5 private vs its parent. Writes a CV-backed alternative | 0.95422 |
+| goodpjw2008/s6e11-lm-ladder-public-and-cv-up-lb-0-95421 | Inference only. Public-score *forecast model* fitted on 44–76 scored files picks probes (9 of 12 went up). `submission_cv.csv` (best OOF) = 0.95387; the 0.95421 file is −25e-5 on OOF vs its CV-led file | 0.95421 |
+| areebbb/s6e11-two-families-one-blend-lb-0-95421 | Inference only: 90% goodpjw2008 ladder file + 10% alexchilton stack (rank corr 0.983), found after 8 probes in a day | 0.95421 |
+| alexchilton/credit-card-fraud-lb-0-9539-shallow-tree-stack (62 votes) | Trains LGBM/XGB/Cat shallow trees, spline GLM, **RealMLP, TabM** on the shared folds; OOF bank published as `alexchilton/s6e11-oof-predictions`. Own honest stack **0.95260** public; title score is a 90/10 mix with a ladder file | 0.95417 |
+| bhuvannr2006/s6e11-lm-ladder-forecast-the-board | Same forecast-the-board ladder | 0.95419 |
+| amanatar/s6e11-2nd-order-curved-ladder-probit | Loads its final file from a non-public dataset; its "rank-1 q17 meta bundle" dataset holds the 0.95370 file plus **16 public models with OOF** | 0.95390 |
+| yashteotia/s6e11-beginner-expert-lb-0-95306 | Score ladder 0.94187 → 0.95110 self-trained (table below); pooled 72 public members 0.95214 nested; public-probe simulation | 0.95306 (author) |
+| zohrab/s6e11-honest-glm-offset-lm-stacking-0-95285 | Honest nested ablation, every public asset SHA-checked | 0.95285 |
+| davutkursun/s6e11-what-worked-what-didn-t | Controlled ablations; RealMLP + GLM-boost XGB; bank stack 0.95206 nested | 0.95264 |
+| yekenot/ps-s6-e11-realmlp-pytabkit / -realmlp-pytorch | **Best single NN in public: RealMLP** (pytabkit) | 0.95151 / 0.95119 |
+| megayak/s6e11-per-value-digit-te-shallow-tree-stack | Per-value + digit TE shallow-tree stack; author of the GLM-offset recipe and the target-first LM we vendored | 0.95226 |
+| malyshevdanil/fraud-signal-lab-gpt-2-and-glm-fusion | GPT-2 target-first LM + GLM | 0.95370 |
+| evgendvorkin/s6e11-deep-eda-artifacts-xgb-oof-0-950285 (73 votes, most voted) | Deep EDA of generator artifacts; XGB OOF 0.950285 (claim) | — |
+| philippsinger/tabpfn-3-5-starter | TabPFN 3.5 | 0.94901 |
 
-Public Kaggle datasets carrying OOF/test banks (inputs to the top stacks):
-`goodpjw2008/s6e11-oof-bank`, `goodpjw2008/s6e11-fraud-series-artifacts`,
-`moranzavdi/s6e11-strike9-lb-095330`. Also credited are members by megayak and masayakawamata
-(target-first LM / shallow trees), sadamtorres (TabPFN-GBDT), alexchilton (OOF bank), and Chris Deotte
-(target-first idea).
+### The honest score ladder (discussion 755149, yashteotia, our folds)
+| Step | 5-fold CV | Gain |
+|---|---|---|
+| Logistic regression, raw | 0.94187 | |
+| LightGBM 31 leaves | 0.94663 | +0.00476 |
+| LightGBM 4 leaves | 0.94771 | +0.00108 |
+| + per-value TE (nested) | 0.94884 | +0.00113 |
+| + digit keys (int, int/10, tenths, cents, leading digits) | 0.95031 | +0.00147 |
+| + seed-bagged encodings (3 seeds) | 0.95051 | +0.00019 |
+| + boosting from a GLM (4-leaf trees on the GLM logit) | 0.95106 | +0.00056 |
+| stacked rank blend | 0.95110 | +0.00004 |
+| + 72 public members (logistic stack on logit-ranks) | 0.95214 nested | |
 
-### Key discussion insights
-- **discussion/755149** (cited by t1tsl0ver): LightGBM with **4 leaves beat 31 leaves** on the same 5
-  folds. Shallow trees are consistently better (elm-as: deeper trees lose ~0.002). I could not read the
-  thread itself.
-- **"Target-first" LM** (credited to Chris Deotte): serialize each row as text with the target token
-  first and train GPT-2. My interpretation, unverified: the LM then scores p(x|y) for y∈{0,1}, i.e. a
-  generative classifier that captures the generator's joint structure. It is diverse from GBDTs.
-- Values are quantized (≤2 decimals). Digit-level / exact-value target encoding exploits
-  synthetic-generator artifacts. 26% of digit prefixes have a single row, so heavy smoothing is needed
-  (α=100 prior 0.0167 in elevenp1gff).
-- What did not help (elevenp1gff, measured): 75 hand-crafted interactions −0.0024; quantized columns
-  as LightGBM native categoricals −0.018; native cat + TE −0.011; hard pseudo-labels 0.9505→0.9478;
-  fitted blend weights (NNLS/greedy/stacking) worse on LB than fixed weights; TabPFN +0.000001;
-  ExtraTrees/RF far worse (0.935/0.929).
-- Kaggle forum topics were not indexed (`kgkit discussions sync` needs Bash). Re-run it for the latest
-  threads.
+Our 0001/0003/0004/0008 reproduce these steps (0.94646 / 0.94770 / 0.94965 / 0.95026).
 
-### Similar past competitions
-Prior Playground binary-AUC episodes with an "original" dataset (e.g. S4E1 Bank Churn, S4E10 Loan
-Approval, S5E7 Introvert/Extrovert, S6E2 Heart Disease) were won by GBDT ensembles (LGBM/XGB/CatBoost)
-plus target/count encoding of value-level artifacts, NN (MLP/RealMLP) diversity, and hill-climbing or
-ridge stacks over many OOFs. Gains from original data are usually small but positive. The
-`solution-researcher` agent can go deeper.
+### Discussion insights (all 23 topics indexed; ids are `/discussion/<id>`)
+- **One LM beats dozens of trees** (755149, 759450, 759313): removing masayakawamata's GPT-2 costs −0.0004
+  nested; any other single source ≤ −0.0001. In zohrab's stack one GPT-2 added +64e-5, 38 tree/GLM/MLP models
+  +17e-5. In davutkursun's stack megayak's LM gets weight 0.49, RealMLP 0.23, trees ~0.
+- **Saturation is measurable** (759450): re-stacking the 201-member wide stack with own models −1.8e-5, with
+  another GPT-2 −17e-5. Matches our 0010–0019 (every new member within ±3e-5 of 0007).
+- **Probing the public board** (757897): 50 random 3% tilts kept when public AUC rises → +0.00027 public,
+  −0.00010 private (60 runs). Stacks disagree more on test than on OOF (1 − corr 21e-4 vs 78e-4), because
+  test files are refits/fold means; **averaging two independently built stacks** cost nothing in CV and
+  scored 0.95306 public, chosen by CV alone. Useful cheap hedge for finals.
+- **Tree size** (759313 V6): on encoded inputs 2 leaves 0.94908, 3: 0.94906, 4: 0.94892, 8: 0.94794,
+  64: 0.94577. Once the encodings are in, smaller trees are better.
+- **Original data** (759313, 755149): appending it hurts (−0.00028); a logistic regression fitted on only
+  the 20k original rows scores 0.934 on train; inside the original data LR beats LightGBM (0.945 vs 0.921).
+  It is a near-logistic generator, which is why shallow trees and GLMs win.
+- **Frequency counts** +0.00026 (759313); hand-crafted flags, auth × CVV, 45 pair keys ≈ 0 (759313, 759450).
+- **XGB Optuna** prefers depth 3–4, colsample 0.35–0.5, high gamma (+0.0012 on raw features, 759313).
+- **RealMLP caution** (759313 V8): pytabkit by default keeps the best epoch on the *scored* fold; fix the
+  epoch count (or use an inner split) to keep OOF honest.
+- **LogisticRegression** (755149): lbfgs stopped after 34 iterations unconverged; `solver="newton-cholesky"`
+  converges in 10 and scores higher. Check `n_iter_` in every GLM member.
+- 756276 (Chris Deotte, 80 votes): open-sourced his S6E3–S6E10 agent-written solutions (1st place S6E10 with
+  TFMs + LLMs on tabular data). Reference code for TFM/LLM members, not S6E11-specific.
+
+### Public OOF banks on the shared folds
+| Dataset | Content | In our stack 0007? |
+|---|---|---|
+| goodpjw2008/s6e11-oof-bank, s6e11-fraud-series-artifacts, s6e11-compact-lm-seed7, s6e11-target-first-gpt2-seed-2026 | 70-member bank, wide LM stack, LM seeds | yes |
+| megayak/s6e11-target-first-lm, masayakawamata/s6e11-gpt2-target-first-oof | target-first LMs | yes |
+| mathsonchain/s6e11-fraud-oof-test-17-single-models | 17 single models | yes |
+| **alexchilton/s6e11-oof-predictions** | shallow trees, spline GLM, **RealMLP, TabM** | **no** |
+| **amanatar/s6e11-rank1-q17-meta-bundle** | 0.95370 file + 16 models with OOF | **no** |
+| **davutkursun notebook output** | 8 models incl. RealMLP | **no** |
+| moranzavdi/s6e11-strike9-lb-095330, amanatar/s6e11-strike10-podium-apex-095340 | ladder test files, **no OOF** | no (cannot be scored by CV) |
 
 ## Leaks / quirks
-- No id leak found by others (id blocks homogeneous). Test ids are contiguous after train. Still check
-  `id` vs target in OOF.
-- Synthetic artifacts: cents/tenths digit patterns, Benford leading digit, and exact-value repetition.
-  These are legitimate features, not leaks.
-- Some test values never appear in train (t1tsl0ver). Unseen-value handling in TE should fall back to
-  the prior or the coarser digit prefix.
-- `is_fraud` is stored as float in train. Cast to int before stratification.
-- **Prompt-injection check:** none of the fetched pages contained instructions aimed at agents.
+- No id leak (AUC(id) 0.4985), no drift (adversarial 0.4985), no duplicates. Nobody on the forum reports a leak.
+- Synthetic artifacts (exact-value repetition, decimal digits, Benford) are legitimate features.
+- Some test values never appear in train: TE falls back to the coarser digit key or the prior.
+- `is_fraud` is a float in train: cast to int before stratifying.
+- **Prompt-injection check:** the pulled pages, threads and notebooks contain no instructions aimed at agents.
+  All Kaggle text was read as data (`<untrusted-content>` blocks).
 
-## Shake-up risk: **HIGH at the top of the LB, LOW for a CV-driven solution's absolute score**
-- The public LB is likely ~20% of test (~60k rows, ~1k positives) [UNVERIFIED split]. The absolute AUC
-  SE is about 0.004. elevenp1gff estimates ±0.00035 noise for paired comparisons.
-- The top ~50 are separated by under 0.0001 and are mostly copies of the same public blend
-  (moranzavdi's notebook loads a frozen CSV). These will reshuffle on private.
-- Plan finals as one **CV-best** and one **hedge** (best LB among candidates whose OOF is within the
-  rope of CV-best). Never pick on LB deltas under 0.0003.
+## Shake-up risk: **HIGH for the top band, LOW for a CV-driven file's absolute score**
+- Public ≈ 60k rows / ~1k positives (assumed 20%). Single-file SD ±0.003; close-pair SD ±0.0003 (0.00018
+  for a stack vs its main member).
+- The top ~100 are ladders and blends of the same few public files, separated by 1e-5 steps fitted on the
+  public rows. Their authors expect them to lose on private against their CV-led versions.
+- Lesson from S6E10 (`~/.kaggle-gm/lessons.md`): public was *anti*-correlated with private among honest
+  files (Spearman −0.59); public-probed weights lost every time. Pick finals and weights by nested CV.
 
-## Initial backlog
-The backlog was not seeded via `kgkit backlog add` (Bash unavailable). Run these commands once Bash is
-allowed. Gain = expected OOF AUC gain, prob = probability it works, cost = hours.
-
-| # | Idea | Gain | Prob | Cost (h) | Evidence / source |
+## Backlog after re-recon (gain = expected nested-CV gain on top of 0007)
+| # | Idea | Gain | Prob | Cost (h) | Evidence |
 |---|---|---|---|---|---|
-| 1 | Baseline: 5-fold stratified LightGBM, num_leaves=4, lr 0.03, raw features, native cats for the 5 string columns | baseline ~0.946 | 0.95 | 0.5 | t1tsl0ver, discussion/755149 |
-| 2 | OOF-nested digit-prefix + exact-value target encoding of numeric columns (smoothed, α≈100), fed to shallow LGBM | +0.0025 | 0.7 | 3 | elevenp1gff (+0.0026), elm-as |
-| 3 | Original-data (`uditjain13/credit-card-fraud-detection-2026`) value lookups: per-value fraud rate + count per column | +0.0002 | 0.6 | 1 | jamesaycheese (+0.00015) |
-| 4 | Shallow XGBoost (depth 3) + CatBoost (depth 4, l2=12) on the same folds/features, rank-logit blend | +0.0005 | 0.7 | 2 | jamesaycheese, elm-as |
-| 5 | In-fold pairwise TE of top-8 features (28 pairs) | +0.0007 | 0.5 | 2 | jamesaycheese (0.94674→0.94740) |
-| 6 | Target-first GPT-2 / small transformer LM on serialized rows (GPU) as a diverse member | +0.0015 | 0.4 | 12 | elevenp1gff (+0.0018), malyshevdanil notebook |
-| 7 | Import public OOF banks (`goodpjw2008/s6e11-oof-bank`), check they share our folds, blend with fixed/ridge weights | +0.001–0.004 to LB | 0.5 | 3 | elevenp1gff (+0.4 public), elm-as |
-| 8 | RealMLP / MLP with digit embeddings for diversity | +0.0003 | 0.3 | 4 | elm-as, elevenp1gff (digit CNN 0.9458) |
-| 9 | Seed bagging (5 seeds) of the best GBDT | +0.0002 | 0.7 | 1 | standard |
-| 10 | Adversarial validation + id-vs-target check (sanity; expect nothing) | 0 (risk) | 0.9 | 0.3 | due diligence |
-
-Deprioritize: wide hand-crafted interaction sets, native categorical treatment of quantized numerics,
-hard pseudo-labeling, fitted (NNLS/greedy) blend weights chosen on LB, TabPFN, RF/ExtraTrees. All were
-measured negative or zero by elevenp1gff.
-
-```
-K=/home/nammovuivui/.claude/plugins/cache/claude-code-kaggle-grandmaster/kaggle-grandmaster/1.24.0
-PYTHONPATH=$K python -m kgkit backlog add "LGBM num_leaves=4 baseline, 5-fold stratified" --gain 0.0 --prob 0.95 --cost 0.5 --evidence "t1tsl0ver OOF 0.946; discussion/755149" --source github
-PYTHONPATH=$K python -m kgkit backlog add "OOF-nested digit-prefix + exact-value target encoding" --gain 0.0025 --prob 0.7 --cost 3 --evidence "elevenp1gff +0.0026" --source github
-PYTHONPATH=$K python -m kgkit backlog add "Original-data value lookups (uditjain13/credit-card-fraud-detection-2026)" --gain 0.0002 --prob 0.6 --cost 1 --evidence "jamesaycheese +0.00015" --source github
-PYTHONPATH=$K python -m kgkit backlog add "Shallow XGB + CatBoost members, rank-logit blend" --gain 0.0005 --prob 0.7 --cost 2 --evidence "jamesaycheese, elm-as" --source github
-PYTHONPATH=$K python -m kgkit backlog add "Pairwise in-fold TE of top-8 features" --gain 0.0007 --prob 0.5 --cost 2 --evidence "jamesaycheese 0.94674->0.94740" --source github
-PYTHONPATH=$K python -m kgkit backlog add "Target-first GPT-2 LM member" --gain 0.0015 --prob 0.4 --cost 12 --evidence "elevenp1gff +0.0018" --source github
-PYTHONPATH=$K python -m kgkit backlog add "Blend public OOF banks (goodpjw2008/s6e11-oof-bank)" --gain 0.002 --prob 0.5 --cost 3 --evidence "elevenp1gff 0.6 self + 0.4 public" --source github
-```
+| A | Pool **alexchilton RealMLP/TabM/spline-GLM** and **davutkursun RealMLP** OOFs (check fold columns, SHA) into the 0007 stack | +0.00005–0.0002 | 0.4 | 1 | NN is the second-largest weight in davutkursun's stack; we pool no RealMLP/TabM yet |
+| B | Pool **amanatar q17 bundle** (16 models with OOF) | +0.00002–0.0001 | 0.3 | 1 | goodpjw2008 v4 replay: 16 models explain 98.3% of the 0.95370 file |
+| C | Train our own **RealMLP (pytabkit)** with a fixed epoch count on our folds (GPU, acc4–acc7 have quota) | +0.00005 | 0.3 | 3 | yekenot 0.95151 public, best public NN; our torch MLP 0012 adds −3e-06 |
+| D | **Average two independently built stacks** (0007 + a second stacker on a different inner split / member subset) as a final-pick hedge | ~0 CV, lower test variance | 0.6 | 1 | 757897: 0.95262 vs 0.95261 CV, 0.95306 public |
+| E | Second GPT-2 seed or a larger target-first LM, if any account has 7+ GPU-h per fold left | +0.00003 | 0.2 | 30 GPU-h | "two-seed rung" is the only ladder step that won on both boards; but our own LM seed 11 added −2e-05 |
+| — | **Do not**: build on Strike 9/10 or ladder files, fit blend weights on the public board, or add more tree/GLM variants | | | | 757897, asteriospanoras, 759450, our 0009–0019 |
 
 ## Fit for the user's goals
-Playground: **no medals or points**; only swag for top 3. The top-3 positions are decided by sub-1e-4
-margins within public-LB noise, so a podium finish is largely luck. Treat this as a learning and
-pipeline-building competition. Aim for a robust top-5% CV-driven solution (OOF ≥0.9525) and two
-sensibly hedged finals. Teaming is low value. With ~16 days left (if the deadline is Nov 30), the
-plan is: baseline + TE (days 1–2), diversity members (days 3–8), public-bank blending and finals
-(last week).
+Playground: no medals or points; merchandise for the top 3 only. The top 3 are 0.0028–0.0064 above our
+honest 0.95292, above any honest stack anyone has published. A podium needs either unpublished members or
+public-board fitting, and the second loses on private. Realistic goal: **a robust honest finish around the
+top 10–15% after the shake-up**, as the ladders above us fall back. Two finals: (1) best nested-CV stack;
+(2) a hedge that averages two independently built honest stacks, or the best CV-backed file with a new
+member family, **not** a ladder file. 14 days left, 10 submissions/day: the budget is not a constraint;
+honest CV is.
 
 ## Sources
-- https://github.com/mrjohnsonsea/playground-series-s6e11
-- https://github.com/elm-as/PCCF
-- https://github.com/jamesaycheese/kaggle-credit-card-fraud
-- https://github.com/Geek-Data-AI-ML-Research/Predicting-Credit-Card-Fraud
-- https://github.com/elevenp1gff/s6e11-credit-card-fraud
-- https://github.com/t1tsl0ver/nov_swag_kaggle
-- https://github.com/BTwiiin/fraud_detection
-- https://github.com/Nguyen-XuanTung/Predicting-Credit-Card-Fraud-Kaggle
-- https://github.com/abdallahh07/credit-card-fraud
-- https://www.kaggle.com/datasets/uditjain13/credit-card-fraud-detection-2026 (title confirmed only)
-- https://www.kaggle.com/competitions/playground-series-s6e11 (title "Predicting Credit Card Fraud" confirmed only)
+- Competition pages via `kgkit pages` (`reports/pages/`): abstract, evaluation, data-description, timeline,
+  prizes, rules.
+- `kaggle competitions submission-limits --json`, `kgkit standing` (2026-11-16), `kgkit kernels top`
+  (score and votes; logs in `work/logs/recon_kernels_*.log`), pulled notebooks in `work/ref/`.
+- Discussions 756276, 754659, 755149, 754866, 759313, 759450, 758700, 757897, 758312, 754664, 756403,
+  759246, 759058, 755884 (`kgkit discussions read <id>`; raw text in `work/recon_disc/`, not committed).
+- First-recon GitHub sources: mrjohnsonsea, elm-as/PCCF, jamesaycheese, Geek-Data-AI-ML-Research,
+  elevenp1gff, t1tsl0ver, BTwiiin, Nguyen-XuanTung, abdallahh07 (all `github.com/<owner>/...`).

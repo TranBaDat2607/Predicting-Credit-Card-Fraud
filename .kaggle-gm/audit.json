@@ -1,11 +1,18 @@
 {
- "at": "2026-11-14T12:56:05Z",
- "head": "4c638c65b69e31f1c1be0476d2a369fe796bda85",
- "public": null,
+ "at": "2026-11-16T06:45:29Z",
+ "head": "f8e26530adb4d452b8c9ceb5748561abbc3885a2",
+ "public": false,
  "leaks": [],
  "checks": [],
  "unignored": [],
  "partial": false,
  "compared": true,
- "remotes": []
+ "remotes": [
+  {
+   "name": "origin",
+   "repo": "TranBaDat2607/Predicting-Credit-Card-Fraud",
+   "visibility": "PRIVATE",
+   "forks": 0
+  }
+ ]
 }
