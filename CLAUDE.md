@@ -180,3 +180,11 @@ spline-logistic member, then hill-climb blend.
   -6e-06 (1-6 trees); no single feature or pair (incl. generative couplings) > +4e-06; NN unique parts no better than
   GBDT/GLM ones. Backlog #18 dropped. The raw features hold nothing the stack misses: further gains need either a new
   information source or final-pick robustness (#19), not another member family trained on the same features.
+- 2026-11-16 series recon (reports/series_recon_2026-11-16.md, backlog #20-#25): S6E8-S6E10 winners = members the banks
+  lack (target-first LMs, AO-ARM, full-context TabPFN-3.5, RTD-pretrained column transformers, GPT-2 BPE token keys).
+  #20 done: `--te exact,digit,bpe` (tiktoken GPT-2 tokens of the raw CSV strings; below 1000 BPE == our int/decimal
+  split, so new keys = first tokens of amount/balance + last-token (decimal-suffix) keys). 0026 = 0008 + bpe: 0.95081,
+  +0.00054, 5/5, t=7.7 (best own single model). Stack 0027 = 0023 + 0026: +7.9e-06, t=0.95, inconclusive, not submitted:
+  the LMs/bank already hold it. Submitted on user request: public 0.95300 (0023: 0.95303; gap within the
+  ~3e-05 paired noise). Reference stack stays 0023 (`ledger baseline` prints 0026 because of bug #112).
+  Kaggle accounts: competition data stays on accounts that joined; this CPU work runs locally.
