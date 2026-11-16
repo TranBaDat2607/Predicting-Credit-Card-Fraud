@@ -175,3 +175,8 @@ spline-logistic member, then hill-climb blend.
   folds -> inconclusive. **0023 = 0021 without it: 0.95240 nested, +6.4e-05 vs 0007 (4/5, z=2.15), KEEP = new reference
   stack** (public LB 0.95303 vs 0007 0.95292). 0022 (both banks): discard. Always check a public member's split before pooling, not only the
   bundle's fold column.
+- 2026-11-16 studies/realmlp_value (user: "EDA before training RealMLP"): no room for a new RealMLP. 0025 = 0023 without all
+  11 RealMLP members: +1.2e-05 (family carries no unique weight); residual booster on raw features from the stack logit
+  -6e-06 (1-6 trees); no single feature or pair (incl. generative couplings) > +4e-06; NN unique parts no better than
+  GBDT/GLM ones. Backlog #18 dropped. The raw features hold nothing the stack misses: further gains need either a new
+  information source or final-pick robustness (#19), not another member family trained on the same features.
