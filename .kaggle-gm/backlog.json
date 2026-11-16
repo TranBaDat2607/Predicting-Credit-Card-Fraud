@@ -267,5 +267,79 @@
   "screen_gain": null,
   "full_gain": null,
   "created": "2026-11-14T21:00:52"
+ },
+ {
+  "id": 16,
+  "idea": "Pool alexchilton RealMLP/TabM/spline-GLM + davutkursun RealMLP OOFs into the 0007 stack",
+  "evidence": "davutkursun stack: RealMLP 2nd-largest weight; we pool no RealMLP/TabM",
+  "source": "notebook",
+  "gain": 0.0001,
+  "prob": 0.4,
+  "cost": 1.0,
+  "gpu_hours": 0.0,
+  "status": "done",
+  "first_experiment": "",
+  "exp_ids": [
+   "0020_stack-pub-all-alex"
+  ],
+  "result": "alexchilton bank adds 0 to 0007; its GBDT/TabM early-stop on the scored fold; davutkursun RealMLP not pooled",
+  "screen_gain": null,
+  "full_gain": -5e-06,
+  "created": "2026-11-16T09:56:33",
+  "updated": "2026-11-16T13:32:03"
+ },
+ {
+  "id": 17,
+  "idea": "Pool amanatar rank1-q17 meta bundle (16 models with OOF)",
+  "evidence": "goodpjw2008 LM-ladder v4 replay: 16 models explain 98.3% of the 0.95370 file",
+  "source": "notebook",
+  "gain": 5e-05,
+  "prob": 0.3,
+  "cost": 1.0,
+  "gpu_hours": 0.0,
+  "status": "done",
+  "first_experiment": "",
+  "exp_ids": [
+   "0023_stack-pub-all-q17-nosameer"
+  ],
+  "result": "q17 minus sameer_glm10f (10-fold split): +6.4e-05 nested, 4/5; kept as reference stack",
+  "screen_gain": null,
+  "full_gain": 6.4e-05,
+  "created": "2026-11-16T09:56:33",
+  "updated": "2026-11-16T13:32:03"
+ },
+ {
+  "id": 18,
+  "idea": "Own RealMLP (pytabkit), fixed epoch count, on our folds",
+  "evidence": "yekenot RealMLP 0.95151 public, best public NN",
+  "source": "notebook",
+  "gain": 5e-05,
+  "prob": 0.3,
+  "cost": 3.0,
+  "gpu_hours": 0.0,
+  "status": "todo",
+  "first_experiment": "",
+  "exp_ids": [],
+  "result": "",
+  "screen_gain": null,
+  "full_gain": null,
+  "created": "2026-11-16T09:56:33"
+ },
+ {
+  "id": 19,
+  "idea": "Final hedge: average two independently built honest stacks",
+  "evidence": "discussion 757897: CV 0.95262 vs 0.95261, public 0.95306",
+  "source": "discussion",
+  "gain": 2.0,
+  "prob": 0.6,
+  "cost": 1.0,
+  "gpu_hours": 0.0,
+  "status": "todo",
+  "first_experiment": "",
+  "exp_ids": [],
+  "result": "",
+  "screen_gain": null,
+  "full_gain": null,
+  "created": "2026-11-16T09:56:33"
  }
 ]
