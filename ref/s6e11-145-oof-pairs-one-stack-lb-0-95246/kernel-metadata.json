@@ -1,0 +1,39 @@
+{
+  "id": "dariushafshar/s6e11-145-oof-pairs-one-stack-lb-0-95246",
+  "id_no": 144439372,
+  "title": "S6E11 | 145 OOF Pairs, One Stack | LB 0.95246",
+  "code_file": "s6e11-145-oof-pairs-one-stack-lb-0-95246.ipynb",
+  "language": "python",
+  "kernel_type": "notebook",
+  "is_private": false,
+  "enable_gpu": false,
+  "enable_tpu": false,
+  "enable_internet": false,
+  "keywords": [
+    "classification",
+    "ensembling",
+    "intermediate"
+  ],
+  "dataset_sources": [
+    "sadamtorres/ps-s6e11-tabpfn-gbdt-oof-test-pairs",
+    "sometimessubodh/ps6e11-dataset",
+    "malyshevdanil/s6e11-digit-token-full-refit-artifacts",
+    "goodpjw2008/s6e11-fraud-series-artifacts",
+    "mathsonchain/s6e11-fraud-oof-test-17-single-models",
+    "alexchilton/s6e11-frozen-public-banks",
+    "masayakawamata/s6e11-gpt2-target-first-oof",
+    "dariushafshar/s6e11-gpu-oof-members",
+    "alexchilton/s6e11-oof-predictions",
+    "dariushafshar/s6e11-golem-oof-library",
+    "sk20220623/s6e11-oof-predictions",
+    "megayak/s6e11-target-first-lm",
+    "wguesdon/s6e11-tree-ensemble-predictions"
+  ],
+  "kernel_sources": [],
+  "competition_sources": [
+    "playground-series-s6e11"
+  ],
+  "model_sources": [],
+  "docker_image": "gcr.io/kaggle-images/python@sha256:0717e81990be591f8c5f98f033d29ab23e9ffde057e5b3a6bd4371f93969e962",
+  "machine_shape": "None"
+}
