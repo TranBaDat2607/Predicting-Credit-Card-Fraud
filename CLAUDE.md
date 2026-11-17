@@ -21,7 +21,7 @@ third_party/  code that is not yours: a vendored kgkit (`kgkit vendor third_part
 work/         scratch, ignored by git: probes, quick checks, logs, downloads
 artifacts/    per-experiment OOF + test predictions + models (artifacts/<exp_id>/, ignored)
 subs/         submission CSVs, named after the experiment id (ignored)
-reports/      EDA, recon, adversarial validation, final selection, post-mortem (markdown; logs go in work/)
+reports/      EDA, recon, adversarial validation, final selection, post-mortem, journal.md (markdown; logs go in work/)
 .kaggle-gm/   competition.json (facts), ledger.jsonl (every experiment), backlog (committed); remote/, build/ ignored
 ```
 
@@ -33,7 +33,7 @@ only tell the journey the ledger recorded, so rule 9 below matters from day one.
 
 1. **The CV scheme is frozen** in `data/folds.csv` (or a documented time split). Every model uses those exact folds so OOFs are blendable. Change it only with a written reason in the ledger notes, and then re-run the models that matter.
 2. **Every run is logged** with `kgkit.experiment.Ledger().log(...)` — CV, fold scores, params, features, OOF and test predictions. No unlogged results, no "I think it was 0.812".
-3. **One change per experiment, compared and decided.** Compare against the *accepted baseline* (`python -m kgkit ledger baseline`), not the highest CV, with the same seed(s) and folds: `python -m kgkit ledger compare <new> --truth data/train.csv:<target> --folds data/folds.csv:fold`. Judge noise by the paired per-fold differences, not the fold std (fold difficulty cancels). Record the verdict with `python -m kgkit ledger decide <new> keep|discard|inconclusive "<why>" --parent <baseline>`. Ideas live in `python -m kgkit backlog`.
+3. **One change per experiment, compared and decided.** Compare against the *accepted baseline* (`python -m kgkit ledger baseline`), not the highest CV, with the same seed(s) and folds: `python -m kgkit ledger compare <new> --truth data/train.csv:<target> --folds data/folds.csv:fold`. Judge noise by the paired per-fold differences, not the fold std (fold difficulty cancels). Record the verdict with `python -m kgkit ledger decide <new> keep|discard|inconclusive "<why>" --parent <baseline>`: the accepted decision made last is the baseline (`decide <id> baseline` restores any record); a model kept only as an ensemble member is `keep --member` and leaves the baseline alone. Ideas live in `python -m kgkit backlog`.
 4. **Trust CV, verify with LB.** Record every public LB score with `python -m kgkit ledger lb <id> <score>` and watch the CV↔LB correlation. A rising LB with flat CV is overfitting the public split.
 5. **No target leakage**: target-derived statistics are computed out-of-fold; scalers/encoders/feature selection are fit inside the fold; no future information in time-series features.
 6. **Validate every submission** with `python -m kgkit validate subs/<file>.csv data/sample_submission.csv` before submitting. A wrapper script may do this and submit, but let `kaggle competitions submit` print Kaggle's reply (no `-q`, no redirect): the hook reads the script and logs the submit from that reply; any submit it misses, `python -m kgkit status` adds from Kaggle's list.
@@ -68,157 +68,23 @@ only tell the journey the ledger recorded, so rule 9 below matters from day one.
 - `/kaggle-grandmaster:kg-postmortem`, then `/kaggle-grandmaster:kg-showcase` — after the deadline: what worked, then
   the repo made public with `solution/` and `journey/`
 
-## Current plan / notes
+## Current state
 
-<!-- Keep a short running log here: what worked, what did not, what to try next. -->
+Rewrite this section in place; never append to it. Keep it under ~20 lines: this file loads into every session and
+most subagents. Only what the tools can't tell you goes here: the baseline, CV, LB and decisions come from
+`python -m kgkit status` and the ledger. The dated narrative (what was tried, day by day) goes in `reports/journal.md`,
+which loads only when opened; results go in `python -m kgkit ledger decide` and `python -m kgkit backlog set --result`.
 
-### 2026-11-14 — bootstrap (unattended /kg-start run; nothing submitted)
-
-Facts and assumptions (decided from recon + data, person not available to confirm):
-- Metric **ROC AUC** on `is_fraud` probability. Assumed from 6+ public S6E11 repos plus the probability-valued
-  sample submission (the official evaluation page is JS-rendered and wasn't read). `src/metric.py` is rank-based AUC.
-- Deadline 2026-11-30 23:59 UTC (confirmed via `kaggle competitions list`). Daily limit 5 / 2 finals = Playground
-  default, **assumed**. Public LB assumed to be ~20% of test (60k rows).
-- External data (original dataset uditjain13/credit-card-fraud-detection-2026, ~20k rows) is assumed allowed
-  (Playground norm) but `external_data_allowed` stays "unknown"; recon says it gives at most ~+0.00015.
-- Data: 699,960 train / 299,984 test, 24 features (13 numeric, 5 categorical str, 6 bool), positive rate 1.67%,
-  no missing values, no duplicate rows, no train/test overlap. Adversarial AUC 0.4985: **no shift**.
-- CV: **StratifiedKFold(5, shuffle, seed 42)** on is_fraud -> data/folds.csv (frozen). Random i.i.d. split matches
-  how Playground test sets are drawn. Fold std ~0.003, so compare models via paired per-fold deltas; ROPE 0.0002.
-- Signal is mostly additive: plain logistic regression 0.9419 vs LightGBM 0.9465. Top features: cvv_retry_count,
-  merchant_risk_score, velocity_score, auth_method, is_new_merchant.
-
-Baselines (same folds): 0001 lgbm_baseline 0.94646, 0002 linear 0.94187, **0003 lgbm_leaves4 0.94770
-(accepted baseline**, +0.00121 vs 0001, 5/5 folds, t=22), mlp_baseline (see ledger).
-Environment note: foreground Bash runs longer than ~6 min got SIGTERM (exit 143); run long training with
-run_in_background. Don't run two CPU-heavy jobs at once (12 threads): the shallow LGBM took 2x longer next to the MLP.
-Ledger gotcha: `ledger decide <id> keep` also makes <id> the accepted baseline; re-set it with `decide <id> baseline`.
-Public SOTA per recon: ~0.9528 OOF / 0.953 LB from shallow GBDT + in-fold digit/value TE + diverse blend.
-
-Next: backlog top items — shallow LGBM (4-8 leaves), in-fold exact-value/digit target encoding, XGB/Cat members,
-spline-logistic member, then hill-climb blend.
-
-### 2026-11-14 — deep EDA (reports/eda.md "Deep EDA", studies/eda_deep/)
-- No leak / no drift confirmed (adv AUC 0.4985, AUC(id) 0.4985). Original data downloaded to data/original/.
-- Signal ~additive: depth-1 GAM within 0.0003-0.0006 of 4 leaves. Interactions/pairwise TE are low priority.
-- Value-level TE is the lever: 2-fold nested screen +0.00126 digit-prefix TE, +0.00205 all value features vs raw.
-  Original-data lookups ~0 (marginals differ a lot from synthetic). Counts +0.0002.
-- Next: backlog #1 full 5-fold run (parent 0003), then GAM / class-conditional density / target-first LM members.
-
-### 2026-11-14 — public work review (reports/public_work_2026-11-14.md)
-- LB (1,785 teams): #1 0.95784, #2 0.95604, #3 0.95568, then a copy band at 0.9539 (47 teams at exactly 0.95388).
-  Public top notebooks are inference-only "ladders" on Strike 9/10 files with no OOF; nested-CV replays confirm little.
-- Honest numbers: self-trained ladder 0.9511 CV (LR→4 leaves→per-value TE→digit keys→seed-bag TE→GLM-boost);
-  logistic stack of 278 public OOF models 0.95261 nested / 0.95306 public. Our 0001-0003 reproduce that ladder's first
-  steps exactly -> our folds very likely equal the public banks' folds (verify the fold column before pooling).
-- Combiners: plain logistic stack on logit-ranks wins; hill climb / nonlinear meta lose 2-5e-4 nested.
-- 2026-11-14 exp 0004 (value TE, `--te exact,digit`): CV 0.94965 (+0.00196 vs 0003, 5/5 folds, t=4.6) KEEP -> baseline.
-  Train AUC 0.95577 (gap 0.006). Public LB 0.95052 (first submission; LB ~ CV + 0.0009). Next: #14 inner early stop + #13 TE seed-bag, then #12 GLM-boost.
-- 2026-11-14 GPU check (0005): same experiment on Kaggle 2xT4, LightGBM device=gpu: CV 0.94957, 183 s training vs
-  133 s on the local 12-core CPU, plus session start-up. Keep shallow LGBM on local CPU; spend GPU quota on NN/LM members.
-- 2026-11-14 stacking phase: public OOF banks use OUR folds (checked row for row). src/stack.py = nested logistic
-  stack on logit ranks (C by inner CV). 0006 (42 members) 0.95203; 0007 (99 members incl. goodpjw2008's nested wide
-  stacks) 0.95233 nested -> LB 0.95292 (~rank 299). goodpjw2008's wide LM stack alone is 0.95257: public members are
-  saturated; only new information (more target-first LM seeds) can move us. LM on Kaggle T4: kernels/lm_tf/ (vendored
-  megayak CC0 lm_member.py, patched fp16), ~6.8 h/fold/T4; seed 11 folds 0-3 running (sessions lm-tf-s11-a/b), fold 4 next.
-  Queued GPU kernel -> delete + re-push at once (user preference).
-- 2026-11-14 0008 GLM-boost (`--te exact,digit --glm-init`): 0.95026 (+0.00061 vs 0004, 5/5) = best own single model,
-  but adds +0.000007 to the public stack (0009 discarded): the banks already have GLM-boost. KNOWN BUG (#112):
-  `ledger baseline` returns the last 'keep' in ledger order (0008), not 0007; always pass the baseline id to compare.
-- 2026-11-15 own target-first LM seed 11 (kernels/lm_tf, sessions a/b/c, src/assemble_lm.py): folds 0-3 0.94622 /
-  0.94907 / 0.95518 / 0.94888, the weakest of the 5 LMs (megayak's same code is ~0.001-0.002 better; fp16 on T4?).
-  Cross-fit stack on folds 0-3, 'all' set +/- this LM: -0.00001..-0.00002 (work/probe_lm_partial.py). More LM seeds
-  of this recipe will not move the stack. Fold 4 (session c, + seed-12 fold 0 on gpu1) finishing ~07:00 UTC only to
-  log the member. Plugin issue #114: gpu collect charges hand-written kernels ~0 GPU-hours (A ran 7.67 h).
-- 2026-11-15 masking (user idea; studies/masking/): sentinel/clip/repeat flags, copied-from-original flags, and
-  label-free masked-feature reconstruction residuals (src/mask_recon.py, `train_gbdt.py --mask-recon`). 0010 =
-  0008 + recon: +3e-05 (t=0.27) discard; 0011 = 0007 stack + 0010: +1e-05 (t=1.0) discard, not submitted. Value TE
-  and the LMs already hold what reconstruction measures. Untested: input masking as NN/LM training augmentation.
-- 2026-11-15 phase "MLP member with input-masking augmentation": src/train_mlp.py (torch CPU, 3x256, quantile
-  numerics + nested value TE + one-hot, 12 fixed epochs, ~3.5 min/fold locally; GPU not worth it at this size).
-  0012 control 0.94904 (> every public RealMLP); 0013 recon masking p=0.15 (hidden cell -> x-hat, its TE zeroed,
-  indicator) 0.94902, t=0.27, Spearman 0.996 with 0012: discard. Stack +0012 / +0013: -3e-06 / -5e-06 (0014/0015
-  discard). Ledger: the 'keep' on 0012 made it the accepted baseline; the competition reference stays 0007.
-- 2026-11-15 LM seed 11 complete (fold 4 0.94623): 0016 pooled 0.94910 (discard); stack 0007 + 0016 = 0017,
-  -2.2e-05, 0/5 folds (discard, not submitted). Session c cost 6.68 GPU-h; seed-12 fold 0 (0.94697) sits unused in
-  data/ext/kout-lm-tf-s11-c (needs 4 more folds, ~3 sessions; not worth it given 0017).
-- 2026-11-15 studies/row_copy: original-row fragments are not copied (pair co-occurrence = chance, ratio
-  0.97-1.05). With this, every honest lever tried lands within +/-3e-05 of 0007 (own LM, masking features,
-  masked MLP, GLM-boost, row copies). Top 3 (0.95568) is +0.0028 above our honest LB 0.95292: not reachable
-  without fitting the public LB.
-- 2026-11-15 generative direction (user: "search the internet, do EDA, figure it out"). S6E10 write-ups: winners =
-  generative P(x|y) models (target-first GPT-2; 4th AO-ARM from scratch + pretraining on all rows incl. test; 7th
-  bagged long-trained generative transformer). studies/generative_eda (figures reports/figures/gen_*.png): class-
-  specific couplings (velocity x txn_count / hours, amount x merchant_risk). studies/classcond: GBDT pseudo-
-  likelihood +0.00011 on 0008 (5/5) but -0.00002 on the stack: the LMs hold it. Next: from-scratch any-order
-  generative transformer, label-free pretraining on train+test, bagged seeds (no public member does this).
-- 2026-11-15 AO-ARM (src/train_aoarm.py: from-scratch any-order transformer, digit tokens, label-free pretraining
-  on train+test, Bayes over K orders). Kaggle T4 1.6 min/epoch (d256 L6). Screen 1, fold 0, 16 epochs:
-  pretrained 0.94658, none 0.94630 (public LMs 0.9475-0.9492). Fold-0 stack check (work/probe_fold0_member.py):
-  -8e-06 / +6e-06, Spearman 0.96 with megayak's LM. Screen 2 (d384 x 24 ep, d256 x 40 ep, 1.70 GPU-h): NOT
-  undertrained, it overfits. The validation curve peaks at ep 8-12 (~0.9465) and falls (final 0.94164 / 0.94320) while
-  the train loss keeps dropping. The overfit d384 is less correlated with the LMs (Spearman 0.93): fold-0 stack
-  +4e-05 (10/10 splits, split noise only), 1/5 of the ROPE. Not promoted (studies/aoarm/). AO-ARM family closed.
-- 2026-11-15 phase "Generative AO-ARM member": the main account's expiring 3.4 GPU-h ran folds 1-4 of the d384 recipe.
-  0018 aoarm-d384-e24 5-fold CV 0.94407 (discard as a single model). 0019 = 0007 + 0018: nested 0.95235, +2.3e-05,
-  4/5 folds, t=0.67, P(equivalent at ROPE)=1.00 -> discard, not submitted. The fold-0 screen (+4e-05) shrank by half.
-  Every generative member (own LM, AO-ARM pre/nopre/d256/d384) lands within ROPE of 0007.
-
-- 2026-11-16 re-recon with the Kaggle CLI (reports/recon.md, reports/pages/): **10 submissions/day** (not 5), 2 finals,
-  teams of 3, merger deadline = 2026-11-30, external data allowed. LB 1,927 teams; we are 337th (0.95292). The 0.9542
-  public tier = probe ladders steered by a regression model of the public board (authors expect them to lose on private).
-  Unpooled different-family OOF banks: alexchilton/s6e11-oof-predictions (RealMLP, TabM, spline GLM), amanatar
-  rank1-q17 bundle (16 models), davutkursun's RealMLP. Hedge idea for finals: average two independently built stacks (757897).
-- 2026-11-16 pooled new banks (phase "Pool new public banks"; src/stack.py `--add alex q17 --drop ...`). 0020 +alexchilton
-  (37 members): -5e-06, discard (its GBDT/TabM early-stop on the scored fold). 0021 +amanatar q17 (10 streams, anchor +
-  6 duplicates left out): +1.07e-04, 5/5, but +3.6e-05 of it is q17_sameer_glm10f, built on StratifiedKFold(10) = not our
-  folds -> inconclusive. **0023 = 0021 without it: 0.95240 nested, +6.4e-05 vs 0007 (4/5, z=2.15), KEEP = new reference
-  stack** (public LB 0.95303 vs 0007 0.95292). 0022 (both banks): discard. Always check a public member's split before pooling, not only the
-  bundle's fold column.
-- 2026-11-16 studies/realmlp_value (user: "EDA before training RealMLP"): no room for a new RealMLP. 0025 = 0023 without all
-  11 RealMLP members: +1.2e-05 (family carries no unique weight); residual booster on raw features from the stack logit
-  -6e-06 (1-6 trees); no single feature or pair (incl. generative couplings) > +4e-06; NN unique parts no better than
-  GBDT/GLM ones. Backlog #18 dropped. The raw features hold nothing the stack misses: further gains need either a new
-  information source or final-pick robustness (#19), not another member family trained on the same features.
-- 2026-11-16 series recon (reports/series_recon_2026-11-16.md, backlog #20-#25): S6E8-S6E10 winners = members the banks
-  lack (target-first LMs, AO-ARM, full-context TabPFN-3.5, RTD-pretrained column transformers, GPT-2 BPE token keys).
-  #20 done: `--te exact,digit,bpe` (tiktoken GPT-2 tokens of the raw CSV strings; below 1000 BPE == our int/decimal
-  split, so new keys = first tokens of amount/balance + last-token (decimal-suffix) keys). 0026 = 0008 + bpe: 0.95081,
-  +0.00054, 5/5, t=7.7 (best own single model). Stack 0027 = 0023 + 0026: +7.9e-06, t=0.95, inconclusive, not submitted:
-  the LMs/bank already hold it. Submitted on user request: public 0.95300 (0023: 0.95303; gap within the
-  ~3e-05 paired noise). Reference stack stays 0023 (`ledger baseline` prints 0026 because of bug #112).
-  Kaggle accounts: competition data stays on accounts that joined; this CPU work runs locally.
-- 2026-11-16 #24 stacker hygiene (src/stack.py `--solver newton`, `--cs`, `--auc-refine`): the exact damped-Newton
-  LR gives fold 0 identical to sklearn's (the lbfgs fallback warnings are harmless); finer C grid 0028 -1e-06
-  (inner AUC flat 0.008-0.07) discard; AUC-direct pairwise refinement 0029 -2.5e-05, 1/5 folds (inner +2..6e-06
-  did not transfer) discard. The combiner is at its optimum: only new members can move 0023.
-- 2026-11-16 #21 TabPFN-3.5 near-full context (studies/tabpfn_context; recon #21 / S6E9 2nd): ran on
-  dangvudinh (acc2) T4, weights Prior Labs license-gated (TABPFN_TOKEN, kept out of repo). Inputs =
-  src/make_tabpfn_inputs.py 43-col matrix (raw+bool, ordinal cats, 18 leakage-free GPT-2 BPE token feats,
-  1 OOF LM LLR). Fold-0 screen: 200k ctx AUC 0.94767 (stack +2e-6), 320k ctx 0.94765 (stack -8e-6),
-  spearman 0.98 w/ lm_megayak. SATURATES by 200k -> S6E9's +18.6u/doubling does not fire on our additive
-  signal. T4 OOMs at 428k/560k even with kv_cache_precision=int8 (43 cols). DISCARD, not promoted to 5
-  folds. Kernel kernels/tabpfn/, ~1.2 GPU-h spent. The public stack still holds everything an honest new
-  member brings; 0023 stays the reference (public 0.95303).
-- 2026-11-17 #22 RTD-pretrained column-token transformer (studies/rtd_transformer; S6E10 "Q-FT v2"): src/make_tokens.py
-  (24 column tokens, vocab 44,728), src/train_rtd.py (d256 L6, MLM + 5x RTD on train+test, 3 h/T4 = 56 ep, fixed-epoch
-  fine-tune), kernels/rtd/make_kernel.py (one seed per T4, `--init-from` resumes saved encoders), src/assemble_rtd.py.
-  Ran on acc4 (bach7904, private datasets s6e11-rtd-tokens / s6e11-rtd-enc-a, no competition join). 4-ep fine-tune
-  0030 CV 0.94444 -> stack 0031 -1.5e-05; 2-ep fine-tune 0032 0.94703 -> stack 0033 -9.7e-06 (both P(equiv)=1.00).
-  Spearman with 0023 0.93-0.95: diverse when weak, redundant when strong. DISCARD, ~7.3 GPU-h. 0023 stays the reference.
-- 2026-11-17 delta recon (reports/recon_delta_2026-11-17.md, reports/prior-art.md): nothing new beats noise. #26 stack input
-  audit: goodpjw2008's two wide stacks (members of 0023, weights ~+0.44 each) are built on inputs we excluded as leaky:
-  36 alexchilton members (scored-fold early stopping), sameershaikh27 gb10/fold10 (10-fold split), masayakawamata and
-  wguesdon stack-level OOFs. wide_lm alone scores 0.95257 OOF (+1.4e-4 vs 0023, 5/5) yet public files built on it score
-  0.95298-0.95316, no better than 0023's 0.95303. 0034 = 0023 without them: 0.95233 (-6.1e-05, 1/5, t=-2.1) =
-  inconclusive. Public 0034 = 0.95265 (-3.8e-05 vs 0023, paired public SE ~2.4e-05): the wide stacks carry mostly real
-  signal on test, not just leak. 0023 stays pick 1. Submit gotcha: this machine's IPv6 route to www.googleapis.com is
-  broken, so `kaggle competitions submit` hangs at 0%; submit with urllib3 forced to IPv4 (allowed_gai_family -> AF_INET).
-- 2026-11-17 #27 level 3 (src/stack.py `--l3 <ids>`: level-2 inner OOF per outer fold, refit at the outer C, then an L3
-  logistic): 0035 = 0023 + own 0026/0018/0016/0012/0032 -> 0.95239 vs 0.95240 (L2 reproduces 0023 exactly; L3 C=0.01,
-  weights level2 +0.84, AO-ARM +0.21, BPE +0.15). Discard: our near-miss members add nothing even jointly.
-- 2026-11-17 #19 finals hedge (work/hedge_eval.py, src/avg_blend.py): 50/50 logit-rank averages with 0023, nested OOF:
-  0034 -2.2e-05, 0007 -1.9e-05, 0035 +2.3e-06, 0037 (C=0.003) -1e-06, 0036 (independent, no goodpjw2008 inputs: alone
-  0.95198) -1.05e-04, wide_lm +1.0e-04 / wide_stack +0.9e-04 (both optimistic: leaky inputs). Test-vs-train disagreement
-  with 0023 (1-rho ratio): wide_lm 3.4, 0034 3.7, 0007 1.1, 0035 0.6. Hedge study studies/finals_hedge. Candidate 0038 = 0023 + wide_lm, CV 0.95251.
-  Public 0038 = 0.95309 (+6e-05 vs 0023's 0.95303, ~2.5 public SE): best public so far. Planned finals: 0023 + 0038.
+- Plan: endgame. Reference stack = **0023** (nested logistic stack on logit ranks, src/stack.py; CV 0.95240, public
+  0.95303). Only a new information source moves it; members trained on the same raw features land within ROPE (2e-4).
+- Closed directions (all within noise of the stack): own target-first LM 0016/0017, AO-ARM 0018/0019, masking/recon
+  0010-0015, MLP 0012, GLM-boost 0008/0009, BPE keys 0026/0027, RealMLP (studies/realmlp_value), TabPFN-3.5 context
+  (studies/tabpfn_context), RTD transformer 0030-0033, level-3 stacking 0035, stacker C/AUC-refine 0028/0029.
+- Planned finals: **0023 + 0038** (0038 = 50/50 logit-rank average of 0023 and goodpjw2008 wide_lm; CV 0.95251,
+  public 0.95309). Pick by nested CV, not public (studies/finals_hedge).
+- Standing gotchas:
+  - `ledger baseline` prints 0026 (last keep); the competition reference is 0023: pass `--parent 0023` explicitly.
+  - Check every public member's split before pooling (sameershaikh27 10-fold, alexchilton scored-fold early stop).
+  - `kaggle competitions submit` hangs at 0% (broken IPv6 to googleapis): force urllib3 to IPv4.
+  - Foreground Bash > ~6 min gets SIGTERM: background long runs; one CPU-heavy job at a time (12 threads).
+  - Competition data is in git history (src/train_rtd.py, studies/tabpfn_context/meta_320k.json): fix before public.
