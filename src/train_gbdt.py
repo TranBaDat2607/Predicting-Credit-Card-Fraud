@@ -90,10 +90,43 @@ TE_ALPHA = {"exact": 50.0, "digit": 100.0}  # smoothing towards the prior (pseud
 TE_INNER_FOLDS = 5
 
 
-def te_keys(train: pd.DataFrame, test: pd.DataFrame, kinds: set[str]) -> list[tuple[str, np.ndarray, np.ndarray, float]]:
+def _same_partition(a: np.ndarray, b: np.ndarray) -> bool:
+    """True when two key arrays group the rows identically (one is a relabelling of the other)."""
+    na, nb = len(pd.unique(a)), len(pd.unique(b))
+    return na == nb and len(pd.unique(pd.Series(a).astype(str) + "|" + pd.Series(b).astype(str))) == na
+
+
+def bpe_keys(raw_train: pd.DataFrame, raw_test: pd.DataFrame, existing: list) -> list:
+    """GPT-2 BPE token keys (--te bpe; reports/series_recon_2026-11-16.md #1, S6E9 3rd/13th/20th). If the generator
+    wrote numbers as GPT-2 tokens of the CSV text, fraud rates move at token boundaries, not decimal ones. For
+    each continuous column, on " " + the exact CSV string: L1 = first token, L2 = first two tokens, LAST = last
+    token + token count (the decimal part alone, a suffix key). A key that groups rows exactly like one already
+    built for the column (e.g. L1 == integer part below 1000) is skipped."""
+    import tiktoken
+
+    enc = tiktoken.get_encoding("gpt2")
+    out = []
+    for c in TE_CONT:
+        s_tr, s_te = raw_train[c].astype(str), raw_test[c].astype(str)
+        toks = {v: tuple(enc.encode(" " + v)) for v in pd.unique(pd.concat([s_tr, s_te]))}
+        views = {"L1": lambda t: t[:1], "L2": lambda t: t[:2], "LAST": lambda t: (len(t), t[-1])}
+        have = [k_tr for name, k_tr, _, _ in existing if name.endswith("_" + c)]
+        for lvl, fn in views.items():
+            codes = {v: i for i, v in enumerate(sorted({fn(t) for t in toks.values()}))}
+            m = {v: codes[fn(t)] for v, t in toks.items()}
+            k_tr, k_te = s_tr.map(m).to_numpy(np.int64), s_te.map(m).to_numpy(np.int64)
+            if any(_same_partition(k_tr, h) for h in have):
+                continue
+            have.append(k_tr)
+            out.append((f"te_bpe{lvl}_{c}", k_tr, k_te, TE_ALPHA["digit"]))
+    return out
+
+
+def te_keys(train: pd.DataFrame, test: pd.DataFrame, kinds: set[str], raw=None) -> list[tuple[str, np.ndarray, np.ndarray, float]]:
     """(name, train keys, test keys, alpha) for every value-level encoding. Keys are integers on the cent grid:
     exact = the value in cents; digit prefixes = tens, integer part, tenths. A prefix identical to a finer one
-    (e.g. tenths == exact for 1-decimal columns) is skipped."""
+    (e.g. tenths == exact for 1-decimal columns) is skipped. bpe: GPT-2 token keys of the raw CSV strings
+    (`raw` = (train, test) frames of those strings, same row order)."""
     out = []
     for c in TE_CONT:
         cents = [np.round(d[c].to_numpy(dtype=float) * 100).astype(np.int64) for d in (train, test)]
@@ -113,6 +146,8 @@ def te_keys(train: pd.DataFrame, test: pd.DataFrame, kinds: set[str]) -> list[tu
     if "exact" in kinds:
         for c in TE_EXACT_EXTRA:
             out.append((f"te_exact_{c}", train[c].to_numpy(), test[c].to_numpy(), TE_ALPHA["exact"]))
+    if "bpe" in kinds:
+        out += bpe_keys(raw[0], raw[1], out)
     return out
 
 
@@ -293,14 +328,15 @@ def main():
     ap.add_argument("--glm-init", action="store_true", help="GLM-boost: LightGBM starts from an in-fold logistic "
                     "regression's logit on the value-TE logits + raw + one-hot (needs --te)")
     ap.add_argument("--parent", help="ledger id of the accepted baseline this run is compared with")
-    ap.add_argument("--te", default="", help="value-level nested target encoding: comma list of exact,digit "
-                    "(exact values in cents; tens / integer / tenths prefixes), fitted inside each outer fold")
+    ap.add_argument("--te", default="", help="value-level nested target encoding: comma list of exact,digit,bpe "
+                    "(exact values in cents; tens / integer / tenths prefixes; GPT-2 BPE token keys of the CSV "
+                    "strings), fitted inside each outer fold")
     ap.add_argument("--mask-recon", action="store_true", help="add label-free masked-feature reconstruction "
                     "residuals (src/mask_recon.py: each numeric column predicted from all others, train+test cross-fit)")
     args = ap.parse_args()
     te_kinds = {k for k in args.te.split(",") if k}
-    if te_kinds - {"exact", "digit"}:
-        raise SystemExit(f"--te: unknown kinds {te_kinds - {'exact', 'digit'}}")
+    if te_kinds - {"exact", "digit", "bpe"}:
+        raise SystemExit(f"--te: unknown kinds {te_kinds - {'exact', 'digit', 'bpe'}}")
     cfg = dict(CONFIG)
     for k in ("name", "model", "device", "seeds", "notes"):
         if getattr(args, k) is not None:
@@ -377,7 +413,13 @@ def main():
     fold_scores, best_iters = [], []
     train_scores = []  # in-sample metric on each fold's training rows (overfitting gap vs fold_scores)
     fold_list = list(split_indices(folds))[: 1 if args.smoke else None]
-    keys = te_keys(train, test, te_kinds) if te_kinds else []
+    raw = None
+    if "bpe" in te_kinds:  # the exact CSV text of each value (float parsing would drop e.g. trailing zeros)
+        raw = tuple(pd.read_csv(p, dtype=str, usecols=[id_col] + TE_CONT) for p in (cfg["train"], cfg["test"]))
+        for r, d in zip(raw, (train, test)):
+            if not (r[id_col].astype(np.int64).to_numpy() == d[id_col].to_numpy()).all():
+                raise SystemExit("raw CSV strings are not in the training frame's row order")
+    keys = te_keys(train, test, te_kinds, raw) if te_kinds else []
     if keys:
         print(f"value TE ({','.join(sorted(te_kinds))}): {len(keys)} columns: " + ", ".join(k[0] for k in keys))
     for seed in cfg["seeds"]:
