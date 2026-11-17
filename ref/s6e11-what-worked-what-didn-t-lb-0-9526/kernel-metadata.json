@@ -1,0 +1,33 @@
+{
+  "id": "davutkursun/s6e11-what-worked-what-didn-t-lb-0-9526",
+  "id_no": 143322770,
+  "title": "S6E11 | What Worked & What Didn't | LB 0.9526",
+  "code_file": "s6e11-what-worked-what-didn-t-lb-0-9526.ipynb",
+  "language": "python",
+  "kernel_type": "notebook",
+  "is_private": false,
+  "enable_gpu": true,
+  "enable_tpu": false,
+  "enable_internet": true,
+  "keywords": [
+    "gpu",
+    "xgboost",
+    "lightgbm",
+    "ensembling",
+    "binary classification"
+  ],
+  "dataset_sources": [
+    "goodpjw2008/s6e11-compact-lm-seed7",
+    "goodpjw2008/s6e11-fraud-series-artifacts",
+    "goodpjw2008/s6e11-oof-bank",
+    "amanatar/s6e11-rank1-q17-meta-bundle",
+    "goodpjw2008/s6e11-target-first-gpt2-seed-2026"
+  ],
+  "kernel_sources": [],
+  "competition_sources": [
+    "playground-series-s6e11"
+  ],
+  "model_sources": [],
+  "docker_image": "gcr.io/kaggle-private-byod/python@sha256:de153e6d303881930c51286216393d56f56b26458d0661350305a1e8144eea01",
+  "machine_shape": "NvidiaTeslaT4"
+}

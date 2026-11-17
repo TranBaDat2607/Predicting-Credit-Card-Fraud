@@ -213,3 +213,19 @@ honest CV is.
   759246, 759058, 755884 (`kgkit discussions read <id>`; raw text in `work/recon_disc/`, not committed).
 - First-recon GitHub sources: mrjohnsonsea, elm-as/PCCF, jamesaycheese, Geek-Data-AI-ML-Research,
   elevenp1gff, t1tsl0ver, BTwiiin, Nguyen-XuanTung, abdallahh07 (all `github.com/<owner>/...`).
+
+## 2026-11-17 delta recon (reports/recon_delta_2026-11-17.md, reports/prior-art.md)
+
+- LB: 2,041 teams; top 0.95960 / 0.95837 / 0.95568; rank 100 = 0.95422 (ladder band), rank 300 = 0.95330; us 342nd
+  at 0.95303. No new forum topics since 11-15; no new honest technique moving a stack by more than a few 1e-5.
+- New banks: dariushafshar/s6e11-gpu-oof-members (digit transformer, LM, CatBoost; author measured -0.5e-5 on his
+  stack), amanatar sovereign vault (mostly held members, partly public-tuned). Not on our folds: azizdzhon (10-fold).
+- goodpjw2008's `wide_lm_stack_nested` (a member of 0023, weight +0.44) scores 0.95257 alone, +14.4e-5 over 0023, 5/5
+  folds. Checked: its 201 inputs include 36 alexchilton members (early stopping on the scored fold, the reason 0020
+  was discarded), sameershaikh27 `gb10_*` (10-fold split, like the dropped q17_sameer_glm10f) and
+  masayakawamata's public-stack outputs (stack-level OOF). Its public file scores 0.95298 vs our 0.95303, against a
+  predicted +14e-5. Read it as OOF inflation, not a lever; it also means 0023's own CV is partly inflated by it.
+- Prior art (reports/prior-art.md): level-3 fit of frozen stack + near-miss own members; soft pseudo-labels from a
+  teacher that never saw the scored fold; weak/partial-feature members as a group; generator-temperature check;
+  hedge the 2nd final with an independently built stack. Avoid: hard PL, distilling from OOF/public stacks,
+  nonlinear meta-learners, LB tilts, appending original rows.
