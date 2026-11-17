@@ -220,5 +220,5 @@ spline-logistic member, then hill-climb blend.
 - 2026-11-17 #19 finals hedge (work/hedge_eval.py, src/avg_blend.py): 50/50 logit-rank averages with 0023, nested OOF:
   0034 -2.2e-05, 0007 -1.9e-05, 0035 +2.3e-06, 0037 (C=0.003) -1e-06, 0036 (independent, no goodpjw2008 inputs: alone
   0.95198) -1.05e-04, wide_lm +1.0e-04 / wide_stack +0.9e-04 (both optimistic: leaky inputs). Test-vs-train disagreement
-  with 0023 (1-rho ratio): wide_lm 3.4, 0034 3.7, 0007 1.1, 0035 0.6. Hedge candidate 0038 = 0023 + wide_lm, CV 0.95251.
+  with 0023 (1-rho ratio): wide_lm 3.4, 0034 3.7, 0007 1.1, 0035 0.6. Hedge study studies/finals_hedge. Candidate 0038 = 0023 + wide_lm, CV 0.95251.
   Public 0038 = 0.95309 (+6e-05 vs 0023's 0.95303, ~2.5 public SE): best public so far. Planned finals: 0023 + 0038.
