@@ -112,7 +112,52 @@ def check_folds(folds: np.ndarray, y: np.ndarray, added=()) -> None:
         assert (f2 == folds).all(), "alexchilton's split differs from data/folds.csv"
 
 
+class NewtonLR:
+    """Exact L2 logistic regression (intercept unpenalized) by damped Newton with a backtracking line search.
+    sklearn's newton-cholesky falls back to lbfgs on the collinear member logits (ill-conditioned Hessian) and may
+    stop short; this one stops on the relative objective change (S6E9 13th: an early stop cost 0.35e-5)."""
+
+    def __init__(self, C, iters=50, tol=1e-10):
+        self.C, self.iters, self.tol = C, iters, tol
+
+    def fit(self, X, y):
+        from scipy.special import expit
+        n, k = X.shape
+        Xb = np.column_stack([X, np.ones(n)])
+        reg = np.r_[np.full(k, 1.0 / self.C), 0.0]
+        w = np.zeros(k + 1)
+
+        def obj(w):
+            z = Xb @ w
+            return np.sum(np.logaddexp(0, z) - y * z) + 0.5 * np.sum(reg * w * w)
+
+        f = obj(w)
+        self.n_iter_ = 0
+        for it in range(self.iters):
+            p = expit(Xb @ w)
+            g = Xb.T @ (p - y) + reg * w
+            H = (Xb * (p * (1 - p))[:, None]).T @ Xb + np.diag(reg + 1e-9)
+            step = np.linalg.solve(H, g)
+            t = 1.0
+            while (fn := obj(w - t * step)) > f - 1e-4 * t * (g @ step) and t > 1e-8:
+                t *= 0.5
+            w, f_old, f = w - t * step, f, fn
+            self.n_iter_ = it + 1
+            if f_old - f < self.tol * max(1.0, abs(f)):
+                break
+        self.coef_, self.intercept_ = w[None, :-1], w[-1:]
+        return self
+
+    def decision_function(self, X):
+        return X @ self.coef_[0] + self.intercept_[0]
+
+
+SOLVER = "sklearn"
+
+
 def fit_lr(X, y, C):
+    if SOLVER == "newton":
+        return NewtonLR(C).fit(X, y)
     return LogisticRegression(C=C, solver="newton-cholesky", max_iter=200).fit(X, y)
 
 
@@ -130,17 +175,72 @@ def choose_c(X, y, fold_of_row, rng_folds=4):
     return best, scores
 
 
+def auc_refine(X, y, w0, lam, n_neg=100, seed=0):
+    """AUC-direct refinement (--auc-refine; S6E9 2nd): starting from the LR weights w0, minimise the mean pairwise
+    logistic loss log(1 + exp(-(s_pos - s_neg))) over every positive x n_neg sampled negatives, plus
+    lam/2 * ||w - w0||^2 (shrinkage toward the LR solution). The intercept cancels in pairs. Returns new weights."""
+    from scipy.optimize import minimize
+    from scipy.special import expit
+    rng = np.random.default_rng(seed)
+    pos, neg = np.flatnonzero(y == 1), np.flatnonzero(y == 0)
+    pi = np.repeat(pos, n_neg)
+    ni = rng.choice(neg, len(pi), replace=True)
+    D = (X[pi] - X[ni]).astype(np.float32)
+
+    def fg(w):
+        m = D @ w.astype(np.float32)
+        loss = np.mean(np.logaddexp(0, -m)) + 0.5 * lam * np.sum((w - w0) ** 2)
+        g = -(D.T @ expit(-m).astype(np.float32)) / len(m) + lam * (w - w0)
+        return float(loss), g.astype(np.float64)
+
+    return minimize(fg, w0.copy(), jac=True, method="L-BFGS-B", options={"maxiter": 300}).x
+
+
+def refined_scores(X, y, C, lam):
+    """LR at C, then the AUC refinement at lam; returns a scorer (decision function)."""
+    lr = fit_lr(X, y, C)
+    if lam is None:
+        return lr.decision_function, lr.coef_[0]
+    w = auc_refine(X, y, lr.coef_[0], lam)
+    return (lambda Z: Z @ w), w
+
+
+def choose_lam(X, y, fold_of_row, C, lams):
+    """inner CV over whole outer folds for the refinement strength (None = plain LR)."""
+    groups = np.unique(fold_of_row)
+    scores = {}
+    for lam in [None] + list(lams):
+        p = np.zeros(len(y))
+        for g in groups:
+            m = fold_of_row == g
+            p[m] = refined_scores(X[~m], y[~m], C, lam)[0](X[m])
+        scores[lam] = roc_auc_score(y, p)
+    return max(scores, key=scores.get), scores
+
+
 def main():
+    global SOLVER, CS
     ap = argparse.ArgumentParser()
     ap.add_argument("--name", required=True)
     ap.add_argument("--members-set", default="core", choices=list(SETS))
     ap.add_argument("--own", nargs="*", default=["0004_lgbm-leaves4-valuete"], help="ledger ids of our members")
-    ap.add_argument("--add", nargs="*", default=[], choices=["alex", "q17"], help="extra public sets on top of --members-set")
+    ap.add_argument("--add", nargs="*", default=[], choices=list(PUBLIC), help="extra public sets on top of --members-set")
     ap.add_argument("--drop", nargs="*", default=[], help="member names to leave out (e.g. off-fold or suspect members)")
     ap.add_argument("--parent", default=None)
     ap.add_argument("--notes", default="")
     ap.add_argument("--smoke", action="store_true")
+    ap.add_argument("--solver", default="sklearn", choices=["sklearn", "newton"],
+                    help="newton: exact damped-Newton L2 LR (sklearn's newton-cholesky falls back to lbfgs here)")
+    ap.add_argument("--cs", type=float, nargs="+", default=None, help=f"C grid for the inner CV (default {CS})")
+    ap.add_argument("--auc-refine", type=float, nargs="*", default=None,
+                    help="AUC-direct refinement strengths to try by inner CV (alongside plain LR)")
+    ap.add_argument("--l3", nargs="*", default=[],
+                    help="level 3: ledger ids fitted together with the level-2 stack score (its inner OOF on the outer "
+                         "training rows, refit per inner fold at the outer fold's C), C by inner CV")
     args = ap.parse_args()
+    SOLVER = args.solver
+    if args.cs:
+        CS = sorted(args.cs)
     t0 = time.time()
 
     y = pd.read_csv("data/train.csv", usecols=["is_fraud"])["is_fraud"].to_numpy().astype(int)
@@ -170,35 +270,79 @@ def main():
           f"{max(roc_auc_score(y, Xo[:, j]) for j in range(Xo.shape[1])):.5f} | {time.time() - t0:.0f}s", flush=True)
 
     oof = np.zeros(len(y))
-    fold_scores, chosen = [], []
+    fold_scores, chosen, lams = [], [], []
+    l2_inner = {}
     outer = sorted(np.unique(folds))[: 1 if args.smoke else None]
     for k in outer:
         tr, va = folds != k, folds == k
         C, sc = choose_c(Xo[tr], y[tr], folds[tr])
-        m = fit_lr(Xo[tr], y[tr], C)
-        oof[va] = m.decision_function(Xo[va])
+        lam, sl = None, {}
+        if args.auc_refine is not None:
+            lam, sl = choose_lam(Xo[tr], y[tr], folds[tr], C, args.auc_refine)
+        score_fn, _ = refined_scores(Xo[tr], y[tr], C, lam)
+        oof[va] = score_fn(Xo[va])
+        if args.l3:  # level-2 score on the outer training rows, each inner fold predicted by a fit that never saw it
+            inner = np.zeros(len(y))
+            for j in np.unique(folds[tr]):
+                fit = tr & (folds != j)
+                inner[folds == j] = refined_scores(Xo[fit], y[fit], C, lam)[0](Xo[folds == j])
+            l2_inner[k] = inner
         fold_scores.append(roc_auc_score(y[va], oof[va]))
         chosen.append(C)
-        print(f"  outer fold {k}: C={C} (inner {', '.join(f'{c}:{s:.5f}' for c, s in sc.items())}) "
-              f"AUC {fold_scores[-1]:.5f} | {time.time() - t0:.0f}s", flush=True)
+        lams.append(lam)
+        print(f"  outer fold {k}: C={C} (inner {', '.join(f'{c}:{s:.5f}' for c, s in sc.items())})"
+              + (f" lam={lam} (inner {', '.join(f'{a}:{s:.6f}' for a, s in sl.items())})" if sl else "")
+              + f" AUC {fold_scores[-1]:.5f} | {time.time() - t0:.0f}s", flush=True)
     mask = np.isin(folds, outer)
     cv = roc_auc_score(y[mask], oof[mask])
     print(f"[{args.name}] nested stack CV {cv:.5f} +/- {np.std(fold_scores):.5f} | folds "
           + " ".join(f"{s:.5f}" for s in fold_scores))
+    if args.l3:
+        L, Lt = [], []
+        for eid in args.l3:
+            o = np.load(Path("artifacts") / eid / "oof.npy").astype(np.float64)
+            t = np.load(Path("artifacts") / eid / "test.npy").astype(np.float64)
+            L.append(logit_rank(o)); Lt.append(logit_rank(t))
+        L, Lt = np.column_stack(L), np.column_stack(Lt)
+        lm, ls = L.mean(0), L.std(0)
+        L, Lt = (L - lm) / ls, (Lt - lm) / ls
+        l2_oof, oof3, fs3, c3 = oof.copy(), np.zeros(len(y)), [], []
+        for k in outer:
+            tr, va = folds != k, folds == k
+            Ztr = np.column_stack([l2_inner[k][tr], L[tr]])
+            C3, sc3 = choose_c(Ztr, y[tr], folds[tr])
+            oof3[va] = fit_lr(Ztr, y[tr], C3).decision_function(np.column_stack([l2_oof[va], L[va]]))
+            fs3.append(roc_auc_score(y[va], oof3[va])); c3.append(C3)
+            print(f"  L3 outer fold {k}: C={C3} (inner {', '.join(f'{c}:{v:.5f}' for c, v in sc3.items())}) "
+                  f"AUC {fs3[-1]:.5f} (L2 {fold_scores[outer.index(k)]:.5f}) | {time.time() - t0:.0f}s", flush=True)
+        cv3 = roc_auc_score(y[mask], oof3[mask])
+        print(f"[{args.name}] level-3 nested CV {cv3:.5f} (L2 {cv:.5f}) | folds " + " ".join(f"{v:.5f}" for v in fs3))
     if args.smoke:
         print("smoke OK (not logged)")
         return
 
     C_all, _ = choose_c(Xo, y, folds)
-    final = fit_lr(Xo, y, C_all)
-    test_pred = final.decision_function(Xt)
-    w = dict(zip(names, map(float, final.coef_[0])))
-    print("final C", C_all, "| weights:", ", ".join(f"{n}:{v:+.3f}" for n, v in sorted(w.items(), key=lambda x: -abs(x[1]))))
+    lam_all = choose_lam(Xo, y, folds, C_all, args.auc_refine)[0] if args.auc_refine is not None else None
+    score_fn, coef = refined_scores(Xo, y, C_all, lam_all)
+    test_pred = score_fn(Xt)
+    w = dict(zip(names, map(float, coef)))
+    print("final C", C_all, "lam", lam_all, "| weights:",
+          ", ".join(f"{n}:{v:+.3f}" for n, v in sorted(w.items(), key=lambda x: -abs(x[1]))))
+    if args.l3:  # level 3 on all rows: the level-2 nested OOF (honest for every row) + the l3 members
+        Z = np.column_stack([l2_oof, L])
+        C3_all, _ = choose_c(Z, y, folds)
+        m3 = fit_lr(Z, y, C3_all)
+        test_pred = m3.decision_function(np.column_stack([test_pred, Lt]))
+        w3 = dict(zip(["level2"] + [f"l3_{e}" for e in args.l3], map(float, m3.coef_[0])))
+        print("level-3 C", C3_all, "| weights:", ", ".join(f"{n}:{v:+.3f}" for n, v in w3.items()))
+        w = {"level2": w, "level3": w3, "C3_outer": c3, "C3_final": C3_all}
+        cv, fold_scores, oof = cv3, fs3, oof3
 
     rec = Ledger().log(
         args.name, cv, fold_scores=fold_scores, model="stack_logreg",
-        params={"members_set": args.members_set, "add": args.add, "drop": args.drop, "own": args.own, "C_outer": chosen, "C_final": C_all,
-                "transform": "logit_rank", "solver": "newton-cholesky", "weights": w},
+        params={"members_set": args.members_set, "add": args.add, "drop": args.drop, "own": args.own, "l3": args.l3, "C_outer": chosen, "C_final": C_all,
+                "transform": "logit_rank", "solver": "newton" if SOLVER == "newton" else "newton-cholesky",
+                "C_grid": CS, "auc_refine": args.auc_refine, "lam_outer": lams, "lam_final": lam_all, "weights": w},
         features=names, notes=args.notes, oof=oof, test_pred=test_pred, parent=args.parent,
         runtime_s=round(time.time() - t0, 1), tags=["stack", "public-banks"] if args.members_set != "own" else ["stack"],
     )
