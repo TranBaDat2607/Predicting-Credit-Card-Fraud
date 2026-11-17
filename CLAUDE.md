@@ -180,3 +180,37 @@ spline-logistic member, then hill-climb blend.
   -6e-06 (1-6 trees); no single feature or pair (incl. generative couplings) > +4e-06; NN unique parts no better than
   GBDT/GLM ones. Backlog #18 dropped. The raw features hold nothing the stack misses: further gains need either a new
   information source or final-pick robustness (#19), not another member family trained on the same features.
+- 2026-11-16 series recon (reports/series_recon_2026-11-16.md, backlog #20-#25): S6E8-S6E10 winners = members the banks
+  lack (target-first LMs, AO-ARM, full-context TabPFN-3.5, RTD-pretrained column transformers, GPT-2 BPE token keys).
+  #20 done: `--te exact,digit,bpe` (tiktoken GPT-2 tokens of the raw CSV strings; below 1000 BPE == our int/decimal
+  split, so new keys = first tokens of amount/balance + last-token (decimal-suffix) keys). 0026 = 0008 + bpe: 0.95081,
+  +0.00054, 5/5, t=7.7 (best own single model). Stack 0027 = 0023 + 0026: +7.9e-06, t=0.95, inconclusive, not submitted:
+  the LMs/bank already hold it. Submitted on user request: public 0.95300 (0023: 0.95303; gap within the
+  ~3e-05 paired noise). Reference stack stays 0023 (`ledger baseline` prints 0026 because of bug #112).
+  Kaggle accounts: competition data stays on accounts that joined; this CPU work runs locally.
+- 2026-11-16 #24 stacker hygiene (src/stack.py `--solver newton`, `--cs`, `--auc-refine`): the exact damped-Newton
+  LR gives fold 0 identical to sklearn's (the lbfgs fallback warnings are harmless); finer C grid 0028 -1e-06
+  (inner AUC flat 0.008-0.07) discard; AUC-direct pairwise refinement 0029 -2.5e-05, 1/5 folds (inner +2..6e-06
+  did not transfer) discard. The combiner is at its optimum: only new members can move 0023.
+- 2026-11-16 #21 TabPFN-3.5 near-full context (studies/tabpfn_context; recon #21 / S6E9 2nd): ran on
+  dangvudinh (acc2) T4, weights Prior Labs license-gated (TABPFN_TOKEN, kept out of repo). Inputs =
+  src/make_tabpfn_inputs.py 43-col matrix (raw+bool, ordinal cats, 18 leakage-free GPT-2 BPE token feats,
+  1 OOF LM LLR). Fold-0 screen: 200k ctx AUC 0.94767 (stack +2e-6), 320k ctx 0.94765 (stack -8e-6),
+  spearman 0.98 w/ lm_megayak. SATURATES by 200k -> S6E9's +18.6u/doubling does not fire on our additive
+  signal. T4 OOMs at 428k/560k even with kv_cache_precision=int8 (43 cols). DISCARD, not promoted to 5
+  folds. Kernel kernels/tabpfn/, ~1.2 GPU-h spent. The public stack still holds everything an honest new
+  member brings; 0023 stays the reference (public 0.95303).
+- 2026-11-17 #22 RTD-pretrained column-token transformer (studies/rtd_transformer; S6E10 "Q-FT v2"): src/make_tokens.py
+  (24 column tokens, vocab 44,728), src/train_rtd.py (d256 L6, MLM + 5x RTD on train+test, 3 h/T4 = 56 ep, fixed-epoch
+  fine-tune), kernels/rtd/make_kernel.py (one seed per T4, `--init-from` resumes saved encoders), src/assemble_rtd.py.
+  Ran on acc4 (bach7904, private datasets s6e11-rtd-tokens / s6e11-rtd-enc-a, no competition join). 4-ep fine-tune
+  0030 CV 0.94444 -> stack 0031 -1.5e-05; 2-ep fine-tune 0032 0.94703 -> stack 0033 -9.7e-06 (both P(equiv)=1.00).
+  Spearman with 0023 0.93-0.95: diverse when weak, redundant when strong. DISCARD, ~7.3 GPU-h. 0023 stays the reference.
+- 2026-11-17 delta recon (reports/recon_delta_2026-11-17.md, reports/prior-art.md): nothing new beats noise. #26 stack input
+  audit: goodpjw2008's two wide stacks (members of 0023, weights ~+0.44 each) are built on inputs we excluded as leaky:
+  36 alexchilton members (scored-fold early stopping), sameershaikh27 gb10/fold10 (10-fold split), masayakawamata and
+  wguesdon stack-level OOFs. wide_lm alone scores 0.95257 OOF (+1.4e-4 vs 0023, 5/5) yet public files built on it score
+  0.95298-0.95316, no better than 0023's 0.95303. 0034 = 0023 without them: 0.95233 (-6.1e-05, 1/5, t=-2.1) =
+  inconclusive. Public 0034 = 0.95265 (-3.8e-05 vs 0023, paired public SE ~2.4e-05): the wide stacks carry mostly real
+  signal on test, not just leak. 0023 stays pick 1. Submit gotcha: this machine's IPv6 route to www.googleapis.com is
+  broken, so `kaggle competitions submit` hangs at 0%; submit with urllib3 forced to IPv4 (allowed_gai_family -> AF_INET).
