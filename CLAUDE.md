@@ -75,16 +75,19 @@ most subagents. Only what the tools can't tell you goes here: the baseline, CV, 
 `python -m kgkit status` and the ledger. The dated narrative (what was tried, day by day) goes in `reports/journal.md`,
 which loads only when opened; results go in `python -m kgkit ledger decide` and `python -m kgkit backlog set --result`.
 
-- Plan: endgame. Reference stack = **0023** (nested logistic stack on logit ranks, src/stack.py; CV 0.95240, public
-  0.95303). Only a new information source moves it; members trained on the same raw features land within ROPE (2e-4).
+- Plan: endgame, design frozen. Reference stack = **0023** (nested logistic stack on logit ranks, src/stack.py; CV 0.95240,
+  public 0.95303). Deep mining (reports/deep_mining.md, studies/deep_mining) found **no new signal**: row order, near-dups,
+  memorization, forensics, kNN, hard segment, original data, Chow-Liu all within +-5u (0039-0044). Generator = GReaT-style
+  target-first T=0.7, which the public target-first LMs already model.
 - Closed directions (all within noise of the stack): own target-first LM 0016/0017, AO-ARM 0018/0019, masking/recon
   0010-0015, MLP 0012, GLM-boost 0008/0009, BPE keys 0026/0027, RealMLP (studies/realmlp_value), TabPFN-3.5 context
-  (studies/tabpfn_context), RTD transformer 0030-0033, level-3 stacking 0035, stacker C/AUC-refine 0028/0029.
+  (studies/tabpfn_context), RTD transformer 0030-0033, level-3 stacking 0035, stacker C/AUC-refine 0028/0029, deep mining
+  0039-0044. Only untested: GReaT replica LLR (GPU, prior +2.8u << ROPE).
 - Planned finals: **0023 + 0038** (0038 = 50/50 logit-rank average of 0023 and goodpjw2008 wide_lm; CV 0.95251,
-  public 0.95309). Pick by nested CV, not public (studies/finals_hedge).
+  public 0.95309). Pick by nested CV, not public (studies/finals_hedge). Public 0.9543+ band = board-fitted files.
 - Standing gotchas:
-  - `ledger baseline` prints 0026 (last keep); the competition reference is 0023: pass `--parent 0023` explicitly.
+  - `ledger baseline` = 0023 again (restored 2026-11-18); still pass `--parent 0023` explicitly.
   - Check every public member's split before pooling (sameershaikh27 10-fold, alexchilton scored-fold early stop).
   - `kaggle competitions submit` hangs at 0% (broken IPv6 to googleapis): force urllib3 to IPv4.
-  - Foreground Bash > ~6 min gets SIGTERM: background long runs; one CPU-heavy job at a time (12 threads).
+  - Foreground Bash > ~6 min gets SIGTERM: background long runs; one CPU-heavy job at a time (12 threads, 15 GB RAM).
   - Competition data is in git history (src/train_rtd.py, studies/tabpfn_context/meta_320k.json): fix before public.

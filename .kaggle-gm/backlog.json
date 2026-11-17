@@ -522,13 +522,14 @@
   "prob": 0.25,
   "cost": 2.0,
   "gpu_hours": 0.0,
-  "status": "todo",
+  "status": "done",
   "first_experiment": "",
   "exp_ids": [],
-  "result": "",
+  "result": "OOF kNN label means k=10/50/200: -1.9u on 0023 (0041 discard)",
   "screen_gain": null,
   "full_gain": null,
-  "created": "2026-11-17T11:28:07"
+  "created": "2026-11-17T11:28:07",
+  "updated": "2026-11-18T02:38:03"
  },
  {
   "id": 30,
@@ -556,12 +557,13 @@
   "prob": 0.15,
   "cost": 2.0,
   "gpu_hours": 4.0,
-  "status": "todo",
+  "status": "done",
   "first_experiment": "",
   "exp_ids": [],
-  "result": "",
+  "result": "temperature T=0.68-0.73 on every cat/bool column, label untempered: GReaT target-first T=0.7. Replica LLR not run (GPU, no cheap probe; prior +2.8u). studies/deep_mining",
   "screen_gain": null,
   "full_gain": null,
-  "created": "2026-11-17T11:28:07"
+  "created": "2026-11-17T11:28:07",
+  "updated": "2026-11-18T02:38:03"
  }
 ]

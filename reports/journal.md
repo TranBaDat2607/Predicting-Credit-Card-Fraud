@@ -154,3 +154,24 @@ spline-logistic member, then hill-climb blend.
   0.95198) -1.05e-04, wide_lm +1.0e-04 / wide_stack +0.9e-04 (both optimistic: leaky inputs). Test-vs-train disagreement
   with 0023 (1-rho ratio): wide_lm 3.4, 0034 3.7, 0007 1.1, 0035 0.6. Hedge study studies/finals_hedge. Candidate 0038 = 0023 + wide_lm, CV 0.95251.
   Public 0038 = 0.95309 (+6e-05 vs 0023's 0.95303, ~2.5 public SE): best public so far. Planned finals: 0023 + 0038.
+
+### 2026-11-18 — deep mining for a new signal (reports/deep_mining.md, studies/deep_mining/)
+- Goal: a genuinely new source worth >= +2e-4 nested over 0023, or a documented negative. Fast exact harness: the cached
+  0023 member matrix, refit with candidate columns (16 s, reproduces 0023 bit-for-bit).
+- All negative, all within +-5u (ledger 0039-0044, all discard). Row order: shuffled (no autocorrelation, batch
+  structure or id periodicity). Near-duplicates: none (0 rows equal on 23/24 cols). Class-specific memorization of
+  original rows +1.1u. Forensic row aggregates -4.2u. OOF kNN labels -1.9u. Hard segment No Auth x CVV 0/1: gated
+  stack -1.5u, in-segment residual booster 1-13 trees / 0u (within-cell AUC 0.91-0.93 everywhere: the segment is not
+  special). Original-only models +0.1u. Class-conditional Chow-Liu BN +0.0u (cheap alternative-generator probe failed,
+  so no GPU was requested).
+- Generator fingerprint: every categorical/bool/low-card marginal = original^(1/T) with T 0.68-0.73 (KL -> 0), and the
+  label marginal is untempered. GReaT-style target-first sampling at T = 0.7: the Bayes scorer is the tempered
+  class-conditional LLR, which the public target-first LMs already estimate. This explains why every other family
+  saturates.
+- LB gap: fixing the 10 lowest-ranked public positives = +655u (#1 is +657u over us). A naive group-testing prober gets
+  +170-230u public / 0u private in 161 probes. The 0.9543-0.9545 band = copies of two public notebooks that say they
+  steer on a model of the public board. Probing explains #1/#3 in size; #2 (+534u in 64 subs) is unexplained but
+  unpublished.
+- validation-auditor: harness CLEAN (C=0.03 does not shrink new columns, quadratic level 3 null, enough power, no leak).
+  Finals unchanged: 0023 + 0038. No submissions today. `decide 0023 baseline` restored the reference, so `ledger
+  baseline` now prints 0023.
