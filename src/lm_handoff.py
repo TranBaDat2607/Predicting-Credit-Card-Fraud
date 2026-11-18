@@ -88,23 +88,48 @@ def push(src, slug, only, dry):
     d = stage(src, slug, only, user)
     if dry:
         return
-    k, ref, t = api(), f"{user}/{slug}", time.time()
+    upload(d, f"{user}/{slug}", "LM state handoff")
+    print(f"attach it with make_kernel.py --dataset {user}/{slug}")
+
+
+def upload(d, ref, notes):
+    k, t = api(), time.time()
     try:
         k.dataset_status(ref)
         exists = True
     except Exception:
         exists = False
     if exists:
-        r = k.dataset_create_version(d, "LM state handoff", convert_to_csv=False, delete_old_versions=True, dir_mode="skip")
+        r = k.dataset_create_version(d, notes, convert_to_csv=False, delete_old_versions=True, dir_mode="skip")
     else:
         r = k.dataset_create_new(d, public=False, convert_to_csv=False, dir_mode="skip")
     print("Kaggle:", getattr(r, "error", None) or getattr(r, "url", None) or r)
+    st = ""
     for _ in range(240):
         st = str(k.dataset_status(ref)).lower()
         if st == "ready":
             break
         time.sleep(15)
-    print(f"{ref}: {st} after {(time.time() - t) / 60:.1f} min; attach it with make_kernel.py --dataset {ref}")
+    print(f"{ref}: {st} after {(time.time() - t) / 60:.1f} min")
+
+
+def data(slug):
+    """The inputs a session needs on an account that has not joined the competition: gzipped train/test/original CSVs
+    (about 30 MB; the session builds its token caches from them)."""
+    import gzip
+    user = whoami()
+    d = os.path.join(ROOT, "work/handoff", slug)
+    shutil.rmtree(d, ignore_errors=True)
+    os.makedirs(d)
+    for src in ("data/train.csv", "data/test.csv", "data/original/credit_card_fraud_2026.csv"):
+        dst = os.path.join(d, os.path.basename(src) + ".gz")
+        with open(os.path.join(ROOT, src), "rb") as fi, gzip.open(dst, "wb", compresslevel=9) as fo:
+            shutil.copyfileobj(fi, fo)
+        print(f"  {dst}: {os.path.getsize(dst) / 2**20:.1f} MB")
+    json.dump({"title": slug, "id": f"{user}/{slug}", "licenses": [{"name": "CC0-1.0"}]},
+              open(os.path.join(d, "dataset-metadata.json"), "w"))
+    upload(d, f"{user}/{slug}", "inputs for LM sessions")
+    print(f"attach it with make_kernel.py --no-competition --dataset {user}/{slug}")
 
 
 def ls(src):
@@ -131,10 +156,14 @@ if __name__ == "__main__":
     p.add_argument("--dry-run", action="store_true")
     p = sp.add_parser("ls")
     p.add_argument("src")
+    p = sp.add_parser("data")
+    p.add_argument("slug", nargs="?", default="s6e11-lm-data")
     a = ap.parse_args()
     if a.cmd == "pull":
         pull(a.kernel, a.only, a.dest)
     elif a.cmd == "push":
         push(a.src, a.slug, a.only, a.dry_run)
+    elif a.cmd == "data":
+        data(a.slug)
     else:
         ls(a.src)

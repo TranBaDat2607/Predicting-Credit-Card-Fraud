@@ -13,7 +13,9 @@ weights), out/<tag>/ (per-order scores, eval curves, run.log).
     python -m kgkit gpu push kernels/lm_tf/lm-rep-m42-n42 --hours 5
 
 Task: TAG:BASE:SEED:FOLDS:STAGES[:K=V;K=V] with FOLDS like 0/1 or - (none) and STAGES like rep or fit+oof (rep, fit,
-oof, test); or check:BASE[:K=V;...] / bench:BASE[:K=V;...]. A tag is one run (one replica and its fold models): keep
+oof, test); or check:BASE[:K=V;...] / bench:BASE[:K=V;...]. On an account that has not joined the competition, build with
+--no-competition and attach a dataset holding train.csv(.gz), test.csv(.gz) and credit_card_fraud_2026.csv(.gz) or the
+token caches. A tag is one run (one replica and its fold models): keep
 its BASE, SEED and format env the same in every session. Only the state of this session's tags is restored.
 """
 import argparse, base64, json, subprocess, sys
@@ -97,14 +99,27 @@ for rel, p in sorted(seen.items()):
 say(f"restored {n} state files")
 open(os.path.join(LM, "LMSTATE"), "w").write(json.dumps({"slug": CFG["slug"], "started": time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime(T0))}))
 
-# 2. data
-tr = [p for p in glob.glob(INP + "/**/train.csv", recursive=True) if os.path.exists(os.path.join(os.path.dirname(p), "sample_submission.csv"))][0]
-og = glob.glob(INP + "/**/credit_card_fraud_2026.csv", recursive=True)[0]
-D = os.path.join(W, "lmdata")
-os.makedirs(D, exist_ok=True)
-for name, p in (("train.csv", tr), ("test.csv", os.path.join(os.path.dirname(tr), "test.csv")), ("credit_card_fraud_2026.csv", og)):
-    if not os.path.exists(os.path.join(D, name)):
-        os.symlink(p, os.path.join(D, name))
+# 2. data: only needed to build a token cache that no input brought
+D = ""
+if any(not os.path.exists(os.path.join(LM, c)) for c in CACHES):
+    import gzip
+    def find(name, folder=None):  # plain or gzipped (the data dataset of accounts that have not joined the competition)
+        c = [p for n in (name, name + ".gz") for p in glob.glob(INP + "/**/" + n, recursive=True)]
+        return [p for p in c if folder is None or os.path.dirname(p) == folder]
+    tr = [p for p in find("train.csv") if find("test.csv", os.path.dirname(p))][0]
+    src = {"train.csv": tr, "test.csv": find("test.csv", os.path.dirname(tr))[0], "credit_card_fraud_2026.csv": find("credit_card_fraud_2026.csv")[0]}
+    D = os.path.join(W, "lmdata")
+    os.makedirs(D, exist_ok=True)
+    for name, p in src.items():
+        dst = os.path.join(D, name)
+        if os.path.exists(dst):
+            continue
+        if p.endswith(".gz"):
+            with gzip.open(p, "rb") as fi, open(dst, "wb") as fo:
+                shutil.copyfileobj(fi, fo)
+        else:
+            os.symlink(p, dst)
+    say("token caches will be built from", src)
 
 # 3. hardware: Kaggle sometimes hands out a 1-GPU machine for a 2xT4 push
 if not CFG["local"]:
@@ -192,6 +207,9 @@ if __name__ == "__main__":
     ap.add_argument("--user", default=None, help="kernel owner (default: the active Kaggle account)")
     ap.add_argument("--out", default="kernels/lm_tf")
     ap.add_argument("--local", action="store_true", help="test build: no GPU check, no CUDA_VISIBLE_DEVICES")
+    ap.add_argument("--no-competition", action="store_true",
+                    help="do not attach the competition (accounts that have not joined it): the token caches must come "
+                         "from a --dataset or --kernel input")
     a = ap.parse_args()
     queues = {g: [parse(s) for s in specs] for g, specs in (("0", a.gpu0), ("1", a.gpu1)) if specs}
     if not queues:
@@ -215,7 +233,7 @@ if __name__ == "__main__":
         "id": f"{user}/{a.slug}", "title": a.slug, "code_file": "run.py", "language": "python", "kernel_type": "script",
         "is_private": True, "enable_gpu": True, "enable_internet": True, "machine_shape": "NvidiaTeslaT4",
         "dataset_sources": ["uditjain13/credit-card-fraud-detection-2026"] + a.dataset,
-        "competition_sources": ["playground-series-s6e11"], "kernel_sources": a.kernel}, indent=1))
+        "competition_sources": [] if a.no_competition else ["playground-series-s6e11"], "kernel_sources": a.kernel}, indent=1))
     print(f"wrote {d} ({(d / 'run.py').stat().st_size / 1024:.0f} KB) for {user}; tags {sorted(runs)}; caches {caches}")
     for g, ts in queues.items():
         print(f"  gpu{g}: " + "  ->  ".join(t["name"] for t in ts))
