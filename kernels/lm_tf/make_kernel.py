@@ -132,14 +132,27 @@ if not CFG["local"]:
 # 4. one queue per GPU
 base_env = dict(os.environ, LM_DATA=D, LM_HOME=LM, AMP="float16", DEADLINE=str(DEADLINE), **CFG["env"])
 results = {}
+# fill tasks use a GPU whose main queue is done while the other GPU still works; once every main queue is done the
+# driver creates FILL_STOP and they stop as at the deadline (state saved), so they never make the session longer
+FILL_STOP = os.path.join(W, "FILL_STOP")
+main_done = {g: threading.Event() for g in CFG["queues"]}
 
 
 def worker(gpu, tasks):
+    stopped = False
     for i, t in enumerate(tasks):
-        if time.time() > DEADLINE:
+        fill = t.get("fill", False)
+        if fill:
+            main_done[gpu].set()
+        if stopped or time.time() > DEADLINE:
             results[(gpu, i)] = ("not started (deadline)", 0.0)
             continue
+        if fill and os.path.exists(FILL_STOP):
+            results[(gpu, i)] = ("not started (main work done)", 0.0)
+            continue
         env = dict(base_env, **t["env"])
+        if fill:
+            env["STOP_FILE"] = FILL_STOP
         if not CFG["local"]:
             env["CUDA_VISIBLE_DEVICES"] = gpu
         t1 = time.time()
@@ -148,20 +161,26 @@ def worker(gpu, tasks):
             lg.flush()
             r = subprocess.run([sys.executable, CODE, t["mode"]] + t["args"], env=env, stdout=lg, stderr=subprocess.STDOUT)
         mins = round((time.time() - t1) / 60, 1)
-        results[(gpu, i)] = ({0: "done", 75: "stopped at deadline, state saved"}.get(r.returncode, f"FAILED exit {r.returncode}"), mins)
-        say(f"gpu{gpu} {t['name']}: {results[(gpu, i)][0]} after {mins} min")
+        st = {0: "done", 75: "stopped at deadline, state saved"}.get(r.returncode, f"FAILED exit {r.returncode}")
+        if r.returncode == 75 and fill and os.path.exists(FILL_STOP) and time.time() < DEADLINE:
+            st = "stopped (main work done), state saved"
+        results[(gpu, i)] = (st, mins)
+        say(f"gpu{gpu} {'fill ' if fill else ''}{t['name']}: {st} after {mins} min")
         if r.returncode == 75:
-            for j in range(i + 1, len(tasks)):
-                results[(gpu, j)] = ("not started (deadline)", 0.0)
-            return
+            stopped = True
+    main_done[gpu].set()
 
 
 threads = [threading.Thread(target=worker, args=(g, ts)) for g, ts in CFG["queues"].items()]
 for th in threads:
     th.start()
 last = 0.0
+has_fill = any(t.get("fill") for ts in CFG["queues"].values() for t in ts)
 while any(th.is_alive() for th in threads):
-    time.sleep(2 if CFG["local"] else 30)
+    time.sleep(1 if CFG["local"] else 30)
+    if has_fill and not os.path.exists(FILL_STOP) and all(e.is_set() for e in main_done.values()):
+        open(FILL_STOP, "w").close()
+        say("every main queue is done: fill tasks stop and save their state")
     if time.time() - last > (5 if CFG["local"] else 600):
         last = time.time()
         for g in CFG["queues"]:
@@ -192,6 +211,8 @@ for g in CFG["queues"]:
         print(f"----- gpu{g}.log (tail)\n" + open(f, errors="replace").read()[-5000:], flush=True)
 for p in ("lmdata", "code"):
     shutil.rmtree(os.path.join(W, p), ignore_errors=True)
+if os.path.exists(FILL_STOP):
+    os.remove(FILL_STOP)
 '''
 
 if __name__ == "__main__":
@@ -200,6 +221,9 @@ if __name__ == "__main__":
     ap.add_argument("--hours", type=float, required=True, help="session cap; push with the same --hours")
     ap.add_argument("--gpu0", action="append", default=[])
     ap.add_argument("--gpu1", action="append", default=[])
+    ap.add_argument("--fill0", action="append", default=[], help="resumable task for GPU 0 once its main queue is done; "
+                    "stops (state saved) when every main queue is done")
+    ap.add_argument("--fill1", action="append", default=[])
     ap.add_argument("--kernel", action="append", default=[], help="earlier session of this account whose lm/ state to restore")
     ap.add_argument("--dataset", action="append", default=[], help="handoff dataset (lm__* files) to restore")
     ap.add_argument("--env", default="", help="env for every task, K=V;K=V")
@@ -211,7 +235,8 @@ if __name__ == "__main__":
                     help="do not attach the competition (accounts that have not joined it): the token caches must come "
                          "from a --dataset or --kernel input")
     a = ap.parse_args()
-    queues = {g: [parse(s) for s in specs] for g, specs in (("0", a.gpu0), ("1", a.gpu1)) if specs}
+    queues = {g: [parse(s) for s in specs] + [dict(parse(s), fill=True) for s in fills]
+              for g, specs, fills in (("0", a.gpu0, a.fill0), ("1", a.gpu1, a.fill1)) if specs or fills}
     if not queues:
         raise SystemExit("no tasks")
     runs = {}
@@ -236,4 +261,4 @@ if __name__ == "__main__":
         "competition_sources": [] if a.no_competition else ["playground-series-s6e11"], "kernel_sources": a.kernel}, indent=1))
     print(f"wrote {d} ({(d / 'run.py').stat().st_size / 1024:.0f} KB) for {user}; tags {sorted(runs)}; caches {caches}")
     for g, ts in queues.items():
-        print(f"  gpu{g}: " + "  ->  ".join(t["name"] for t in ts))
+        print(f"  gpu{g}: " + "  ->  ".join(("fill " if t.get("fill") else "") + t["name"] for t in ts))

@@ -32,6 +32,7 @@ NL, NH, DM = CFG[BASE]
 DEADLINE = float(os.environ.get("DEADLINE", 0) or 0)  # patched: unix time; checkpoint and stop before it
 SMOKE = int(os.environ.get("SMOKE", 0))  # patched: rows per part, for a quick end-to-end test
 STOP_AT = int(os.environ.get("STOP_AT", 0))  # patched, tests only: behave as if the deadline came after this many steps/orders
+STOP_FILE = os.environ.get("STOP_FILE", "")  # patched: fill tasks stop like at the deadline once this file exists
 TAG = os.environ.get("TAG", "lm")
 OUT = HERE / "out" / TAG
 CK = HERE / "ckpt" / TAG
@@ -79,7 +80,8 @@ def stop_now(clock=True, need=0.0):
     """patched: True at the deadline (with `need` seconds of work still to do), or at STOP_AT ticks in tests."""
     global _ticks
     _ticks += 1
-    return bool(STOP_AT and _ticks >= STOP_AT) or (clock and DEADLINE > 0 and time.time() + need > DEADLINE)
+    return (bool(STOP_AT and _ticks >= STOP_AT) or (clock and DEADLINE > 0 and time.time() + need > DEADLINE)
+            or (clock and bool(STOP_FILE) and os.path.exists(STOP_FILE)))
 
 
 def gpt2_tokenizer():
@@ -481,7 +483,7 @@ def replica(g, R, ydev):
     p = CK / f"replica_{FMT}.pt"                     # patched: per TAG, so two processes never write one file
     lock = CK / f"replica_{FMT}.lock"
     while not p.exists():
-        if DEADLINE > 0 and time.time() > DEADLINE:
+        if (DEADLINE > 0 and time.time() > DEADLINE) or (STOP_FILE and os.path.exists(STOP_FILE)):
             raise Deadline("replica (waiting)")
         try:
             os.close(os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY))
