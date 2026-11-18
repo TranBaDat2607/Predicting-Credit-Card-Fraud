@@ -23,6 +23,7 @@ per-fold deltas vs 0023. Caches live in `work/dm/` (ignored). Run every script f
 | Original-data models (no synthetic labels) | `screen_original.py` | +0.1u (alone 0.927–0.934) | 0042 discard |
 | Alternative generator: class-conditional Chow-Liu BN | `screen_chowliu.py` | +0.0u, 3/5 (alone 0.930); cheap probe fails, so no GPU | 0043 discard |
 | Public-LB gap | `lb_oracle.py`, `lb_probe_sim*.py` | fixing the 10 lowest-ranked public positives = +655u (#1 is +657u over us); a naive group-testing prober gets +170–230u public, 0u private with 161 probes; the 0.9543–0.9545 band = copies of two board-fitted public notebooks (their own statement) | — |
+| Stacking all parts together (user follow-up) | `joint_parts.py` | 18 screen cols −4.9u (P(private gain)=0.24); 7 own near-miss members −0.2u (coin flip, 0.55); all 25 −5.4u (0.27) | 0045–0047 discard |
 
 **Decision.** No new signal. Every probe lands within ±5u of 0023, far inside the 20u ROPE. The generator
 is identified as target-first tempered LM sampling, which the public target-first LMs already model. Finals

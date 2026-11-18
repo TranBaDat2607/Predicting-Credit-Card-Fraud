@@ -175,3 +175,9 @@ spline-logistic member, then hill-climb blend.
 - validation-auditor: harness CLEAN (C=0.03 does not shrink new columns, quadratic level 3 null, enough power, no leak).
   Finals unchanged: 0023 + 0038. No submissions today. `decide 0023 baseline` restored the reference, so `ledger
   baseline` now prints 0023.
+- 2026-11-18 follow-up (user: "stack all the partly informative parts anyway, private ranks on full precision?").
+  Pre-set joint combos, nested: 18 screen columns -4.9u (fake-private 240k subsets: -4.0u, P(gain>0) 0.24), 7 own
+  near-miss members -0.2u (P 0.55, a coin flip), all 25 -5.4u (P 0.27) -> 0045-0047 discard. Near-zero columns
+  together add fit noise. S6E10 anchor (that workspace's post-mortem): winner +81u over a 315-team crowd, from a
+  generative member the pools lacked; here ~+2-4e-4 equivalent. The S6E10 1st recipe (original-data replica ->
+  target-first fine-tune) is already in megayak's lm_member.py, i.e. in the public banks every stacker pools.

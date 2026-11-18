@@ -143,3 +143,40 @@ screened.
   #1/#3.
 - **Minor.** The kNN probe uses an unweighted metric, and the misleading comment is fixed. The segment booster is a
   weak test, and the gated stack (0044) is the stronger one, also null.
+
+## 6. Follow-up: stacking every "partly informative" part together (2026-11-18)
+
+**Question (user).** Several parts carry predictive information on their own (kNN 0.88, Chow-Liu 0.93, original-only
+models 0.93, typicality 0.83, our own LMs/AO-ARM/RTD/BPE GBDT). Each fails the +2e-4 bar alone, but stacked together
+could they still lift the private score, since Kaggle ranks on the full-precision score?
+
+**Test** (`studies/deep_mining/joint_parts.py`). The three combinations were fixed before seeing any result: (A) all 18
+screen columns, (B) all 7 own near-miss members (0008, 0012, 0016, 0018, 0026, 0030, 0032), (C) all 25. Each was added to
+the 0023 recipe as a nested refit, at C = 0.03 and with inner-CV C. "Fake private" = the paired AUC gain on 400 random
+240k-row subsets of the nested OOF, the size of the private split.
+
+| Combination | Nested fold-mean vs 0023 | Folds up | Fake private: mean (SD) | P(private gain > 0) | Ledger |
+|---|---|---|---|---|---|
+| A: 18 screen columns | −4.9u (inner C: same) | 2/5 | −4.0u (5.6u) | 0.24 | 0045 discard |
+| B: 7 own near-miss members | −0.2u (inner C −1.4u) | 4/5 (fold 2 −9.7u) | +0.5u (5.4u) | 0.55 | 0046 discard |
+| C: all 25 | −5.4u (inner C −5.4u) | 2/5 | −5.2u (7.8u) | 0.27 | 0047 discard |
+
+**Answer: no.** Adding all the parts together scores worse than adding any single one. Each extra column with
+~0 incremental signal adds weight-estimation noise to the 108-member logistic fit. The better combination (B) is a
+coin flip on private, and the others lose in three draws out of four. Full precision does not change this. The nested
+CV measures the same quantity as the private board on 700k rows instead of 240k. When CV cannot tell a change from
+zero, its private effect is decided by which rows are private (SD ~5–8u), not by the change.
+
+**What top 3 would take.** Private standings of the previous episode (S6E10, same generator family; from the
+S6E10 workspace's post-mortem): 315 teams scored 0.96237–0.96238 (ranks 75–389). The winner scored 0.96318, +81u
+above that crowd, about 17 paired SEs. The top places got there from a class-conditional generative member that the
+public pools lacked (+3.7e-4 to +6e-4 private). Here the paired SE is ~4× larger (1.8e-5 vs 4.6e-6, since fraud is
+rare), so the same standing means roughly +2e-4 to +4e-4 above the crowd. The parts above are worth −5u to +0.5u:
+40–100× too small, with the wrong expected sign.
+
+**The S6E10 lever is already in the crowd.** megayak's `lm_member.py`, which the public S6E11 LMs and our 0016 run, first
+trains a replica on the 20k original rows (60 epochs, label written first) and then fine-tunes it target-first on the
+synthetic folds: the S6E10 1st-place recipe. So everyone pooling the public banks already holds it. A path out of the
+crowd would need a generative member clearly better than those LMs, e.g. a larger or longer-trained LM, or a seed bag.
+That is the only direction left with a nonzero prior: +0–10u expected, with a small chance of more. It needs a fold-0
+GPU screen before any 5-fold run.
