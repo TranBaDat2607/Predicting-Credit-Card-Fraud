@@ -167,6 +167,8 @@ coin flip on private, and the others lose in three draws out of four. Full preci
 CV measures the same quantity as the private board on 700k rows instead of 240k. When CV cannot tell a change from
 zero, its private effect is decided by which rows are private (SD ~5–8u), not by the change.
 
+*Correction (later on 2026-11-18): the fake-private draws above take 240k of the 700k OOF rows without replacement, which understates the SD of a fresh 240k-row sample by ~19% (finite-population factor sqrt(1 - 240/700) = 0.81). With the corrected spread the probabilities move toward 0.5 by a few points (e.g. 0.24 -> ~0.28); no conclusion changes. studies/stack_strategies uses a paired DeLong SE instead.*
+
 **What top 3 would take.** Private standings of the previous episode (S6E10, same generator family; from the
 S6E10 workspace's post-mortem): 315 teams scored 0.96237–0.96238 (ranks 75–389). The winner scored 0.96318, +81u
 above that crowd, about 17 paired SEs. The top places got there from a class-conditional generative member that the

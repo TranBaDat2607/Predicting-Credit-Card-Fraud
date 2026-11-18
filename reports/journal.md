@@ -181,3 +181,20 @@ spline-logistic member, then hill-climb blend.
   together add fit noise. S6E10 anchor (that workspace's post-mortem): winner +81u over a 315-team crowd, from a
   generative member the pools lacked; here ~+2-4e-4 equivalent. The S6E10 1st recipe (original-data replica ->
   target-first fine-tune) is already in megayak's lm_member.py, i.e. in the public banks every stacker pools.
+
+### 2026-11-18 — stacking strategies (studies/stack_strategies/)
+- User: "try a better stack strategy instead of stacking every model; prove every step with numbers; no hard
+  threshold". Step 0: 0023's sklearn newton-cholesky stops ~1 objective unit short on the collinear members, and
+  the stop point depends on the BLAS thread count (fold 0: -2.5u with 6 threads vs 12). Every refit now uses exact
+  damped Newton, compared with `base` (0023 recipe, exact: -0.15u vs 0023).
+- 23 strategies x 2 pools (full; no wide stacks = clean), all nested (0048-0098). Clean pool: selection-aware pick
+  = -0.2u; nothing beats the recipe. Full pool: every gain = more weight on goodpjw2008 wide_lm (corr(beta, gain)
+  +0.75; a fixed mix beats each fitted wide-weighting strategy by 4-9u). wide_lm alone +14.4u 5/5 = its leaky OOF
+  again. Member contrasts are real signal: nonneg -30u, family-only -35u, two-level by family -21u (clean pool).
+- Only consistent small gain: C-bag (average of the fits at all 5 C) 0052 = +1.2u vs 0023 (4/5), clean +2.8u (4/5).
+  Kept as baseline under the no-threshold rule. Hedge with it: 0099 = +0.8u vs 0038 (4/5). Public: 0052 0.95297
+  (-6u vs 0023, public paired SE 5.9u), 0099 0.95308 (-1u vs 0038, SE 2.9u): noise, as fixed beforehand.
+- Correction: public paired SE for 0034/0038 vs 0023 is 8.3u/8.1u (kgkit --public-n 60000), not the 2.4e-05
+  written on 2026-11-17: 0034's -38u public is -4.6 SE (wide stacks carry real test signal), 0038's +6u is +0.7 SE.
+  The deep-mining "fake private" draws (240k of 700k without replacement) understated the SD by ~19% (finite
+  population); conclusions unchanged.
