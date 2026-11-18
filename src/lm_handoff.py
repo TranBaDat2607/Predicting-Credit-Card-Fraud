@@ -106,7 +106,10 @@ def upload(d, ref, notes):
     print("Kaggle:", getattr(r, "error", None) or getattr(r, "url", None) or r)
     st = ""
     for _ in range(240):
-        st = str(k.dataset_status(ref)).lower()
+        try:  # a dataset just created can answer 403/404 until Kaggle has processed it
+            st = str(k.dataset_status(ref)).lower()
+        except Exception as e:
+            st = f"not visible yet ({str(e)[:60]})"
         if st == "ready":
             break
         time.sleep(15)

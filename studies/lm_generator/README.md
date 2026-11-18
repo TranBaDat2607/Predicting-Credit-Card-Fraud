@@ -1,0 +1,65 @@
+# A stronger generator LM: GPT-2 medium vs GPT-2 small vs the generator's own format (2026-11-18)
+
+**Question.** The target-first LM is the family the stack leans on most. Its four public GPT-2 small members
+average to 0.95106 (+63u over the best of them). Does a bigger model of the generator's family (GPT-2 medium,
+355M) add more to the 0052 stack than another GPT-2 small seed? Does the format the generator most likely used
+(distilgpt2, natural text) add a view the compact-format members lack?
+
+**Arms** (megayak's recipe, `third_party/megayak_lm/lm_member.py`, patched for resumable multi-session runs).
+All three use seed 42, megayak's own seed; fp16 + GradScaler on T4. Replica: 60 epochs on the 20k original rows.
+Fine-tuning: 8 epochs, batch 32, lr 5e-5. OOF: K=10 random column orders.
+
+| tag | model | format | role |
+|---|---|---|---|
+| s42 | GPT-2 small (124M) | compact (one token per column) | control: same seed and recipe as megayak's public run |
+| m42 | GPT-2 medium (355M) | compact | candidate |
+| n42 | distilgpt2 (82M) | natural text ("col is value, ...") | GReaT's default model and format |
+
+**Decision rule** (fixed before any result; no minimum gain, every number with its SE):
+
+- **Promote m42** to folds 2-4 plus test if it beats s42 on both fold 0 and fold 1 in single-model AUC (paired
+  DeLong on the same rows), **and** the 0052-recipe stack with m42 beats the stack without it on both folds.
+- **Promote n42** as a diversity member if its stack gain is positive on both folds.
+- **s42**: its fold 0 against megayak's fold 0 (0.94851) says whether a T4 fp16 run with megayak's seed lands
+  where his did. Its stack gain decides whether more GPT-2 small seeds are worth a 5-fold run.
+- GPT-2 large only if m42 is promoted.
+- The eval curves (all positives + 20k negatives of the held-out fold, 2 orders, every 2 epochs) describe the
+  recipe. They are not used to pick an epoch for the fold they were measured on.
+
+**Tool.** `probe_member.py` reports, for each fold a run has:
+
+- AUC, and the AUC of the mean of per-order log-odds;
+- paired differences with DeLong SEs, vs the reference run and vs megayak;
+- the stack gain under the 0052 recipe: C-bag of exact-Newton L2 logistic fits on 0023's 108 members. It is
+  cross-fitted across the folds the runs share; with a single shared fold, over random halves of that fold.
+
+The DeLong SE ignores the stack-fit noise.
+
+**Context, before the screen** (our own T4 runs of the same recipe, 2026-11-14; `probe_member.py` test):
+
+| run | fold 0 AUC | fold 1 AUC | vs megayak (fold 0 / 1) | stack gain (fold 0 / 1) |
+|---|---|---|---|---|
+| megayak (public, seed 42, laptop GPU, bf16) | 0.94851 | 0.95068 | | (in the pool) |
+| goodpjw2008 rerun, seed 7 (public) | 0.94754 | 0.94977 | −97u / −91u | (in the pool) |
+| own s11 (T4, fp16) | 0.94622 | 0.94907 | −228 ± 53u / −161 ± 50u | +2.1 ± 0.9u / +2.1 ± 1.4u (cross-fold) |
+| own s12 (T4, fp16) | 0.94697 | | −153 ± 51u | −0.8 ± 0.6u (4 halves of fold 0) |
+
+Two own seeds differ by 75 ± 47u on fold 0, but all three reruns sit 90-230u below megayak on both folds. The only
+code differences from megayak's script are fp16 + GradScaler (T4 has no bf16) instead of bf16, and the data paths.
+A weaker seed still adds to the stack (s11 +2.1u on both folds), so LM seeds carry value beyond their own AUC.
+
+**Measured costs on Kaggle T4** (one GPU):
+
+| | GPT-2 small, compact | GPT-2 medium, compact | distilgpt2, natural |
+|---|---|---|---|
+| scoring, rows/s (both labels, one order) | | 186 | |
+| replica epoch (20k rows, batch 16) | | | 2.0 min |
+
+(filled in as the sessions report)
+
+**Sessions** (account dangvudinh; inputs: private dataset `dangvudinh/s6e11-lm-data`, the CSVs only):
+
+- `s6e11-lm-rep-m42-n42` (cap 5 h): medium and distilgpt2 checks, benches and replicas.
+- `s6e11-lm-s42-f01` (cap 9 h): s42 replica, then folds 0 and 1.
+
+**Results.** Pending.
