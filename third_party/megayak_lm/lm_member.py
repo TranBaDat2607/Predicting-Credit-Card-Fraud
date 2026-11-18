@@ -1,4 +1,7 @@
 # Vendored from megayak/s6e11-target-first-lm (CC0). Patched for Kaggle T4: see "patched" comments.
+# Patched 2026-11-18 for runs that span sessions and accounts: any GPT-2 size (BASE), a deadline stop that saves model,
+# optimizer, loss scaler and RNG state mid-epoch and resumes exactly, scoring saved order by order, stage selection,
+# a replica lock (two GPUs of one run share one replica), CPU smoke tests (DEV=cpu BASE=tiny SMOKE=n).
 """Target-first language model member, in a compact row format.
 
 The recipe (Chris Deotte, S6E10; GReaT) trains GPT-2 to write a row after its label, then scores a row under both
@@ -10,7 +13,7 @@ uses 1,372 of the 50,257 tokens. So this version keeps GPT-2's weights and its v
   * END is the target after a value's last token, so where a value stops still counts
   * column tokens are inputs, never targets: their order is our own shuffle and holds no information
 
-usage (CUDA venv):  python lm_member.py check | bench | run [--folds 0,1,2,3,4,all]
+usage (CUDA venv):  python lm_member.py check | bench | run [--folds 0,1,2,3,4,all] [--stages rep,fit,oof,test]
 """
 import argparse, ctypes, json, os, sys, time
 from pathlib import Path
@@ -22,6 +25,13 @@ ROOT = Path(__file__).resolve().parents[2]
 HERE = Path(os.environ.get("LM_HOME", str(Path(__file__).resolve().parent)))  # patched: output home
 LM_DATA = os.environ.get("LM_DATA")  # patched: folder with train.csv, test.csv, credit_card_fraud_2026.csv
 AMP = getattr(torch, os.environ.get("AMP", "float16"))  # patched: T4/P100 have no bf16; fp16 + GradScaler
+BASE = os.environ.get("BASE", "gpt2")  # patched: which GPT-2; all sizes share the tokenizer, so the cache too
+CFG = {"tiny": (2, 4, 64), "distilgpt2": (6, 12, 768), "gpt2": (12, 12, 768), "gpt2-medium": (24, 16, 1024),
+       "gpt2-large": (36, 20, 1280), "gpt2-xl": (48, 25, 1600)}  # patched: (layers, heads, width); tiny = random weights
+NL, NH, DM = CFG[BASE]
+DEADLINE = float(os.environ.get("DEADLINE", 0) or 0)  # patched: unix time; checkpoint and stop before it
+SMOKE = int(os.environ.get("SMOKE", 0))  # patched: rows per part, for a quick end-to-end test
+STOP_AT = int(os.environ.get("STOP_AT", 0))  # patched, tests only: behave as if the deadline came after this many steps/orders
 TAG = os.environ.get("TAG", "lm")
 OUT = HERE / "out" / TAG
 CK = HERE / "ckpt" / TAG
@@ -30,10 +40,11 @@ LABEMB = int(os.environ.get("LABEMB", 0))    # add the label embedding at every 
 NATURAL = int(os.environ.get("NATURAL", 0))  # the public text format: "is_fraud is True, col is value, ..."
 PARITY = int(os.environ.get("PARITY", 0))    # train as the public script does: plain random batches, no warmup, loss on every token, bf16 logits
 CACHE = HERE / ("cache_nat.npz" if NATURAL else "cache.npz")
-FMT = f"b{BOS}_l{LABEMB}_n{NATURAL}"
+FMT = f"b{BOS}_l{LABEMB}_n{NATURAL}" + ("" if BASE == "gpt2" else f"_{BASE}")  # patched: per model size
 for d in (OUT, CK):
     d.mkdir(parents=True, exist_ok=True)
-dev = "cuda"
+dev = os.environ.get("DEV", "cuda")          # patched: cpu for smoke tests
+CUDA = dev == "cuda"
 LMAX = 16 if NATURAL else 6                  # compact: column token + up to 5 value tokens
 EPOCHS = int(os.environ.get("EPOCHS", 8))
 BATCH = int(os.environ.get("BATCH", 32))
@@ -43,7 +54,8 @@ REP_BATCH = int(os.environ.get("REP_BATCH", 16))
 K_OOF = int(os.environ.get("K_OOF", 10))     # feature orders scored per held-out row
 K_TEST = int(os.environ.get("K_TEST", 4))    # per test row, per fold model
 K_REFIT = int(os.environ.get("K_REFIT", 10))
-EVAL_EVERY = int(os.environ.get("EVAL_EVERY", 0))   # fold 0: score the ab.py rows every this many epochs
+EVAL_EVERY = int(os.environ.get("EVAL_EVERY", 0))   # score the held-out fold's eval rows every this many epochs (and at 0)
+EVAL_N = int(os.environ.get("EVAL_N", 40000))       # patched: negatives in the eval rows (all positives are used)
 SCORE_BS = 64 if NATURAL else 256
 SEED = int(os.environ.get("SEED", 42))
 torch.backends.cuda.matmul.allow_tf32 = False     # the only fp32 matmul left is the small output layer
@@ -56,10 +68,51 @@ def log(*a):
         f.write(s + "\n")
 
 
+class Deadline(Exception):  # patched
+    """Raised after the state is saved, when the session is about to end."""
+
+
+_ticks = 0
+
+
+def stop_now(clock=True, need=0.0):
+    """patched: True at the deadline (with `need` seconds of work still to do), or at STOP_AT ticks in tests."""
+    global _ticks
+    _ticks += 1
+    return bool(STOP_AT and _ticks >= STOP_AT) or (clock and DEADLINE > 0 and time.time() + need > DEADLINE)
+
+
+def gpt2_tokenizer():
+    """patched: GPT-2's BPE via tiktoken when transformers is missing (local smoke tests); same token ids."""
+    try:
+        from transformers import GPT2TokenizerFast
+        return GPT2TokenizerFast.from_pretrained("gpt2")
+    except ImportError:
+        pass
+    try:
+        from transformers import AutoTokenizer
+        return AutoTokenizer.from_pretrained("gpt2")
+    except ImportError:
+        import tiktoken
+        enc = tiktoken.get_encoding("gpt2")
+
+        class Tok:
+            encode = staticmethod(enc.encode)
+            decode = staticmethod(lambda ids: enc.decode([int(i) for i in ids]))
+        return Tok()
+
+
+def rng_state():  # patched: the dropout RNG, saved with a deadline checkpoint
+    return torch.cuda.get_rng_state() if CUDA else torch.get_rng_state()
+
+
+def set_rng_state(t):
+    (torch.cuda.set_rng_state if CUDA else torch.set_rng_state)(t.cpu())
+
+
 # ---------------------------------------------------------------- data
 def build_cache():
-    from transformers import GPT2TokenizerFast
-    tok = GPT2TokenizerFast.from_pretrained("gpt2")
+    tok = gpt2_tokenizer()  # patched
     rd = lambda p: pd.read_csv(p, dtype=str, keep_default_na=False)
     if LM_DATA:  # patched
         d = Path(LM_DATA)
@@ -100,9 +153,12 @@ def build_cache():
     for j, c in enumerate(cols):
         x = tok.encode(" " + c)[:8]
         colids[j, :len(x)] = x
-    np.savez(CACHE, toks=toks, y=y, vocab=vocab, colids=colids, ntr=len(tr), nte=len(te), lab=np.array(lab),
-             comma=np.array(tok.encode(",")), pre=np.array([remap[i] for i in pre] if NATURAL else [], np.int64),
-             labn=np.array([remap[i] for i in lab] if NATURAL else [0, 0], np.int64))
+    tmp = f"{CACHE}.{os.getpid()}.tmp"  # patched: atomic, two processes may build it at once
+    with open(tmp, "wb") as fh:
+        np.savez(fh, toks=toks, y=y, vocab=vocab, colids=colids, ntr=len(tr), nte=len(te), lab=np.array(lab),
+                 comma=np.array(tok.encode(",")), pre=np.array([remap[i] for i in pre] if NATURAL else [], np.int64),
+                 labn=np.array([remap[i] for i in lab] if NATURAL else [0, 0], np.int64))
+    os.replace(tmp, CACHE)
 
 
 def load_data():
@@ -121,8 +177,7 @@ def load_data():
     g["LABID"] = [int(i) for i in z["labn"]] if NATURAL else [g["LAB"], g["LAB"] + 1]
     g["T"] = int((g["toks"] >= 0).sum((1, 2)).max()) + len(g["PRE"]) + 1      # + prefix and label
     if NATURAL:                                       # the replica writes the label as one more field, anywhere in the row
-        from transformers import GPT2TokenizerFast
-        tok = GPT2TokenizerFast.from_pretrained("gpt2")
+        tok = gpt2_tokenizer()  # patched
         ids = [tok.encode(", is_fraud is " + s) for s in ("False", "True")]
         assert all(np.isin(i, g["vocab"]).all() for i in ids) and len(ids[0]) == len(ids[1]) <= LMAX
         g["LABF"] = np.full((2, LMAX), -1, np.int64)
@@ -193,7 +248,7 @@ class Rows:
         return cur.contiguous(), tgt
 
 
-# ---------------------------------------------------------------- model (GPT-2 small, same maths as the HF module)
+# ---------------------------------------------------------------- model (GPT-2, same maths as the HF module)
 class Block(nn.Module):
     def __init__(s, d, nh, p):
         super().__init__()
@@ -212,7 +267,7 @@ class Block(nn.Module):
 
 
 class LM(nn.Module):
-    def __init__(s, ntok, nout, T, nl=12, nh=12, d=768, p=0.1):
+    def __init__(s, ntok, nout, T, nl=NL, nh=NH, d=DM, p=0.1):  # patched: size from BASE
         super().__init__()
         s.wte, s.wpe = nn.Embedding(ntok, d), nn.Embedding(T, d)
         s.h = nn.ModuleList(Block(d, nh, p) for _ in range(nl))
@@ -229,7 +284,7 @@ class LM(nn.Module):
         if PARITY and s.training:                   # under autocast: bf16 logits, as in the public training step
             return F.linear(s.hidden(x, lab), s.wte.weight[:s.nout])
         h = s.hidden(x, lab).float()                # logits reach about 100: bf16 would round them to 0.5
-        with torch.autocast("cuda", enabled=False):
+        with torch.autocast(dev, enabled=False):    # patched: device type
             return h @ s.wte.weight[:s.nout].T
 
 
@@ -249,9 +304,11 @@ def copy_blocks(m, sd):
 
 
 def from_gpt2(g):
-    from transformers import GPT2LMHeadModel
-    sd = GPT2LMHeadModel.from_pretrained("gpt2").state_dict()
     m = LM(g["NTOK"], g["V"] + 1, g["T"])
+    if BASE == "tiny":                              # patched: random weights, nothing downloaded
+        return m.to(dev)
+    from transformers import GPT2LMHeadModel
+    sd = GPT2LMHeadModel.from_pretrained(BASE).float().state_dict()  # patched: BASE; fp32 master weights (transformers 5 keeps the checkpoint dtype)
     copy_blocks(m, sd)
     w = sd["transformer.wte.weight"]
     with torch.no_grad():
@@ -273,26 +330,48 @@ def save_atomic(obj, path):
     os.replace(tmp, path)
 
 
+def save_np(path, a):  # patched
+    tmp = f"{path}.tmp"
+    with open(tmp, "wb") as fh:
+        np.save(fh, a)
+    os.replace(tmp, path)
+
+
 def train(m, R, ytr, rows, epochs, bs, lr, name, seed, max_steps=None, anywhere=False, hook=None):
     per = len(rows) // bs
     total = per * epochs
-    opt = torch.optim.AdamW(m.parameters(), lr=lr, weight_decay=0.0, fused=True)
-    scaler = torch.amp.GradScaler("cuda", enabled=AMP == torch.float16)  # patched
-    ck, start = CK / f"{name}.pt", 0
-    if ck.exists():
-        s = torch.load(ck, map_location=dev, weights_only=True)
-        m.load_state_dict(s["model"])
-        opt.load_state_dict(s["opt"])
-        start = int(s["epoch"]) + 1
-        log(f"{name}: resumed after epoch {start}")
+    opt = torch.optim.AdamW(m.parameters(), lr=lr, weight_decay=0.0, fused=CUDA)  # patched: fused needs CUDA
+    scaler = torch.amp.GradScaler("cuda", enabled=CUDA and AMP == torch.float16)  # patched
     gen = torch.Generator(device=dev)
+    ck, start, skip, st = CK / f"{name}.pt", 0, 0, None
+    if ck.exists():
+        st = torch.load(ck, map_location=dev, weights_only=True)
+        m.load_state_dict(st["model"])
+        opt.load_state_dict(st["opt"])
+        if "scaler" in st:  # patched
+            scaler.load_state_dict(st["scaler"])
+        start = int(st["epoch"]) + 1
+        skip = int(st.get("step", -1)) + 1  # patched: steps of epoch `start` done before a deadline stop
+        log(f"{name}: resumed at epoch {start + 1}, step {skip}")
+
+    def save(ep_done, step):  # patched: one format for epoch ends (step -1) and deadline stops
+        save_atomic({"model": m.state_dict(), "opt": opt.state_dict(), "scaler": scaler.state_dict(),
+                     "epoch": ep_done, "step": step, "gen": gen.get_state(), "rng": rng_state()}, ck)
+
+    if st is None:  # patched: a fit's dropout stream depends on its seed only, not on what this process ran before
+        torch.manual_seed(seed * 1000 + 999)
     m.train()
     t0, seen, run = time.time(), 0, torch.zeros((), device=dev)
     for ep in range(start, epochs):
         run.zero_()
         gen.manual_seed(seed * 1000 + ep)
         bt, tb = R.batches(rows, bs, np.random.RandomState((seed * 1000 + ep) % 2**31))
-        for s in range(per):
+        s0 = skip if ep == start else 0
+        if st is not None and ep == start and "rng" in st:  # patched: continue exactly where the last session stopped
+            set_rng_state(st["rng"])
+            if s0:
+                gen.set_state(st["gen"].cpu())
+        for s in range(s0, per):
             step = ep * per + s
             for grp in opt.param_groups:
                 grp["lr"] = lr * (1.0 if PARITY else min(1.0, (step + 1) / 100)) * max(0.0, 1 - step / total)
@@ -301,7 +380,7 @@ def train(m, R, ytr, rows, epochs, bs, lr, name, seed, max_steps=None, anywhere=
                 inp, tgt = R.assemble_any(idx, ytr[idx], gen, tb[s] + 2)
             else:
                 inp, tgt = R.assemble(idx, ytr[idx], R.perm(bs, gen), tb[s], full=bool(PARITY))
-            with torch.autocast("cuda", dtype=AMP):
+            with torch.autocast(dev, dtype=AMP, enabled=CUDA):  # patched: device type
                 lg = m(inp, R.labid[ytr[idx]] if LABEMB else None)
             loss = F.cross_entropy(lg.float().view(-1, lg.shape[-1]), tgt.reshape(-1), ignore_index=-100)
             scaler.scale(loss).backward()  # patched
@@ -317,9 +396,14 @@ def train(m, R, ytr, rows, epochs, bs, lr, name, seed, max_steps=None, anywhere=
                     f"{seen / (time.time() - t0):.0f} rows/s")
                 run.zero_()
             if max_steps and s + 1 >= max_steps:
-                torch.cuda.synchronize()
+                if CUDA:
+                    torch.cuda.synchronize()
                 return seen / (time.time() - t0)
-        save_atomic({"model": m.state_dict(), "opt": opt.state_dict(), "epoch": ep}, ck)
+            if s + 1 < per and stop_now(clock=(s + 1) % 50 == 0):  # patched: deadline -> save mid-epoch, stop
+                save(ep - 1, s)
+                log(f"{name}: deadline, saved at epoch {ep + 1} step {s + 1}/{per}")
+                raise Deadline(name)
+        save(ep, -1)
         log(f"{name}: epoch {ep + 1}/{epochs} done, {(time.time() - t0) / 60:.1f} min")
         if hook:
             hook(m, ep)
@@ -327,16 +411,30 @@ def train(m, R, ytr, rows, epochs, bs, lr, name, seed, max_steps=None, anywhere=
 
 
 @torch.no_grad()
-def score(m, R, rows, K, seed, bs=256, dtype=torch.float16):
-    """Log-likelihood of each row under False and True, for K shuffled feature orders: float32 [n, K, 2]."""
+def score(m, R, rows, K, seed, bs=256, dtype=torch.float16, part=None):
+    """Log-likelihood of each row under False and True, for K shuffled feature orders: float32 [n, K, 2].
+
+    patched: order k draws its column orders from its own seed; with `part`, each finished order is saved to
+    OUT/<part>_k<k>.npy, a rerun loads it instead of scoring it again, and the deadline stops between orders."""
     m.eval()
-    torch.cuda.empty_cache()                         # training's cached blocks push scoring past 8 GB into shared memory: 8x slower
+    if CUDA:
+        torch.cuda.empty_cache()                     # training's cached blocks push scoring past 8 GB into shared memory: 8x slower
     srt = np.argsort(R.lens[rows], kind="stable")
     ls = R.lens[rows][srt]
     rows_t = torch.as_tensor(rows[srt], device=dev)
-    out = torch.zeros((len(rows), K, 2), dtype=torch.float32, device=dev)
-    gen = torch.Generator(device=dev).manual_seed(seed)
+    res = np.empty((len(rows), K, 2), np.float32)
+    gen = torch.Generator(device=dev)
+    last = 0.0
     for k in range(K):
+        f = OUT / f"{part}_k{k}.npy" if part else None
+        if f is not None and f.exists():
+            res[:, k] = np.load(f)
+            continue
+        if part and stop_now(need=1.25 * last):
+            raise Deadline(part)
+        t = time.time()
+        gen.manual_seed(seed * 1000 + k)
+        out = torch.zeros((len(rows), 2), dtype=torch.float32, device=dev)
         for s in range(0, len(rows), bs):
             idx = rows_t[s:s + bs]
             n = idx.numel()
@@ -345,16 +443,21 @@ def score(m, R, rows, K, seed, bs=256, dtype=torch.float16):
             both = torch.cat([inp, inp])
             both[n:, R.P] = R.labid[1]
             lab2 = R.labid.repeat_interleave(n) if LABEMB else None
-            with torch.autocast("cuda", dtype=dtype):
+            with torch.autocast(dev, dtype=dtype, enabled=CUDA):  # patched: device type
                 lg = m(both, lab2)
             nll = F.cross_entropy(lg.float().view(-1, lg.shape[-1]), tgt.repeat(2, 1).reshape(-1), ignore_index=-100,
                                   reduction="none").view(2 * n, -1).sum(1)
-            out[s:s + n, k, 0] = -nll[:n]
-            out[s:s + n, k, 1] = -nll[n:]
-    res = np.empty((len(rows), K, 2), np.float32)
-    res[srt] = out.cpu().numpy()
+            out[s:s + n, 0] = -nll[:n]
+            out[s:s + n, 1] = -nll[n:]
+        r = np.empty((len(rows), 2), np.float32)
+        r[srt] = out.cpu().numpy()
+        res[:, k] = r
+        if f is not None:
+            save_np(f, r)
+        last = time.time() - t
     del out
-    torch.cuda.empty_cache()
+    if CUDA:
+        torch.cuda.empty_cache()
     return res
 
 
@@ -365,75 +468,125 @@ def bayes(ll, prior):
     return t - f + np.log(prior / (1 - prior))
 
 
-def replica(g, R, ydev):
-    """The generator's start: the original 20k rows, written label first."""
-    p = CK / f"replica_{FMT}.pt"                     # patched: per TAG, so two processes never write one file
-    if p.exists():
-        m = LM(g["NTOK"], g["V"] + 1, g["T"]).to(dev)
-        m.load_state_dict(torch.load(p, map_location=dev, weights_only=True))
-        return m
-    m = from_gpt2(g)
-    rows = np.arange(g["ntr"] + g["nte"], len(g["y"]))
-    train(m, R, ydev, rows, REP_EPOCHS, REP_BATCH, LR, "replica", SEED, anywhere=bool(NATURAL))
-    save_atomic(m.state_dict(), p)
-    (CK / "replica.pt").unlink(missing_ok=True)
+def load_lm(g, path):  # patched
+    m = LM(g["NTOK"], g["V"] + 1, g["T"]).to(dev)
+    m.load_state_dict(torch.load(path, map_location=dev, weights_only=True))
     return m
 
 
-def run(g, which):
+def replica(g, R, ydev):
+    """The generator's start: the original 20k rows, written label first.
+
+    patched: a lock lets two processes of one run (one TAG) share it: one trains, the other waits."""
+    p = CK / f"replica_{FMT}.pt"                     # patched: per TAG, so two processes never write one file
+    lock = CK / f"replica_{FMT}.lock"
+    while not p.exists():
+        if DEADLINE > 0 and time.time() > DEADLINE:
+            raise Deadline("replica (waiting)")
+        try:
+            os.close(os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY))
+        except FileExistsError:
+            time.sleep(15)
+            continue
+        try:
+            if not p.exists():
+                m = from_gpt2(g)
+                rows = np.arange(g["ntr"] + g["nte"], len(g["y"]))
+                if SMOKE:
+                    rows = rows[:SMOKE]
+                train(m, R, ydev, rows, REP_EPOCHS, REP_BATCH, LR, "replica", SEED, anywhere=bool(NATURAL))
+                save_atomic(m.state_dict(), p)
+                (CK / "replica.pt").unlink(missing_ok=True)
+                del m
+        finally:
+            lock.unlink(missing_ok=True)
+    return load_lm(g, p)
+
+
+def run(g, which, stages):
     R = Rows(g)
     y = g["y"]
     ydev = torch.as_tensor(np.maximum(y, 0), device=dev)
     ntr, nte = g["ntr"], g["nte"]
     test = np.arange(ntr, ntr + nte)
     folds = list(StratifiedKFold(5, shuffle=True, random_state=42).split(np.zeros(ntr), y[:ntr]))
+    if SMOKE:  # patched: a few rows of every part, end to end
+        rs = np.random.RandomState(0)
+        folds = [(np.sort(rs.choice(a, SMOKE, replace=False)), np.r_[b[y[b] == 1][:SMOKE // 4], b[y[b] == 0][:SMOKE]])
+                 for a, b in folds]
+        test = test[:SMOKE]
     t0 = time.time()
-    replica(g, R, ydev)
-    log(f"replica ready, {(time.time() - t0) / 60:.1f} min")
+    if "rep" in stages or ("fit" in stages and any(not (CK / f"fold_{f}_final.pt").exists() for f in which)):
+        replica(g, R, ydev)
+        log(f"replica ready, {(time.time() - t0) / 60:.1f} min")
     for f in which:
-        done = OUT / f"test_{f}.npy"
-        if done.exists():
-            log(f"fold {f}: already scored")
-            continue
         t1 = time.time()
         a = np.arange(ntr) if f == "all" else folds[int(f)][0]
-        m = replica(g, R, ydev)
-        hook = None
-        if EVAL_EVERY and f == "0":
-            rs = np.random.RandomState(0)             # the same rows as ab.py and tune.py
-            rs.choice(folds[0][0], 280000, replace=False)
-            b0 = folds[0][1]
-            ev = np.r_[b0[y[b0] == 1], rs.choice(b0[y[b0] == 0], 40000, replace=False)]
-
-            def hook(mm, ep):
-                if (ep + 1) % EVAL_EVERY:
-                    return
-                ll = score(mm, R, ev, 2, 7, bs=SCORE_BS)
-                np.save(OUT / f"ep{ep + 1}.npy", ll)
-                log(f"fold 0 epoch {ep + 1}: eval AUC {roc_auc_score(y[ev], (ll[:, :, 1] - ll[:, :, 0]).mean(1)):.6f}")
-                mm.train()
-        train(m, R, ydev, a, EPOCHS, BATCH, LR, f"fold_{f}", SEED + (9 if f == "all" else int(f)), hook=hook)
-        t2 = time.time()
         prior = y[a].mean()
-        if f != "all":
+        fin = CK / f"fold_{f}_final.pt"             # patched: the trained fold model (no optimizer state)
+        m = None
+        if "fit" in stages and not fin.exists():
+            m = replica(g, R, ydev)
+            hook = None
+            if EVAL_EVERY and f != "all":            # patched: any fold, eval rows = its positives + EVAL_N negatives
+                b0 = folds[int(f)][1]
+                neg = b0[y[b0] == 0]
+                ev = np.r_[b0[y[b0] == 1], np.random.RandomState(1000 + int(f)).choice(neg, min(EVAL_N, len(neg)), replace=False)]
+                curve = OUT / f"eval_{f}.json"
+
+                def hook(mm, ep):
+                    if (ep + 1) % EVAL_EVERY:
+                        return
+                    ll = score(mm, R, ev, 2, 7, bs=SCORE_BS)
+                    auc = roc_auc_score(y[ev], (ll[:, :, 1] - ll[:, :, 0]).mean(1))
+                    c = json.loads(curve.read_text()) if curve.exists() else {}
+                    c[str(ep + 1)] = auc
+                    curve.write_text(json.dumps(c))
+                    log(f"fold {f} epoch {ep + 1}: eval AUC {auc:.6f}")
+                    mm.train()
+                if not (CK / f"fold_{f}.pt").exists():
+                    hook(m, -1)                      # epoch 0: the replica as it is
+            train(m, R, ydev, a, EPOCHS, BATCH, LR, f"fold_{f}", SEED + (9 if f == "all" else int(f)), hook=hook)
+            save_atomic(m.state_dict(), fin)
+            (CK / f"fold_{f}.pt").unlink(missing_ok=True)   # patched: the optimizer state is not needed any more
+            log(f"fold {f}: trained, {(time.time() - t1) / 60:.1f} min")
+        need_oof = "oof" in stages and f != "all" and not (OUT / f"oof_{f}.npy").exists()
+        need_test = "test" in stages and not (OUT / f"test_{f}.npy").exists()
+        if not (need_oof or need_test):
+            continue
+        if m is None:
+            if not fin.exists():
+                log(f"fold {f}: not trained yet, nothing to score")
+                continue
+            m = load_lm(g, fin)
+        t2 = time.time()
+        if need_oof:
             b = folds[int(f)][1]
-            ll = score(m, R, b, K_OOF, SEED + 100 + int(f), bs=SCORE_BS)
-            np.save(OUT / f"oof_{f}.npy", ll)
+            ll = score(m, R, b, K_OOF, SEED + 100 + int(f), bs=SCORE_BS, part=f"oof_{f}")
+            save_np(OUT / f"oof_{f}.npy", ll)
+            for k in range(K_OOF):
+                (OUT / f"oof_{f}_k{k}.npy").unlink(missing_ok=True)
             z = bayes(ll, prior)
-            log(f"fold {f}: AUC {roc_auc_score(y[b], z):.6f} (one order {roc_auc_score(y[b], ll[:, 0, 1] - ll[:, 0, 0]):.6f})")
-        lt = score(m, R, test, K_REFIT if f == "all" else K_TEST, SEED + 200 + (9 if f == "all" else int(f)), bs=SCORE_BS)
-        np.save(done, lt)
-        log(f"fold {f}: train {(t2 - t1) / 60:.1f} min, score {(time.time() - t2) / 60:.1f} min")
-        del m                                       # the fold checkpoint stays: tune.py starts from it
-        torch.cuda.empty_cache()
+            log(f"fold {f}: AUC {roc_auc_score(y[b], z):.6f} (one order {roc_auc_score(y[b], ll[:, 0, 1] - ll[:, 0, 0]):.6f}, "
+                f"mean of per-order log-odds {roc_auc_score(y[b], (ll[:, :, 1] - ll[:, :, 0]).mean(1)):.6f})")
+        if need_test:
+            K = K_REFIT if f == "all" else K_TEST
+            lt = score(m, R, test, K, SEED + 200 + (9 if f == "all" else int(f)), bs=SCORE_BS, part=f"test_{f}")
+            save_np(OUT / f"test_{f}.npy", lt)
+            for k in range(K):
+                (OUT / f"test_{f}_k{k}.npy").unlink(missing_ok=True)
+        log(f"fold {f}: scored, {(time.time() - t2) / 60:.1f} min")
+        del m
+        if CUDA:
+            torch.cuda.empty_cache()
     log("all requested folds finished")
 
 
 # ---------------------------------------------------------------- checks
 def check(g):
-    from transformers import GPT2LMHeadModel, GPT2TokenizerFast
-    tok = GPT2TokenizerFast.from_pretrained("gpt2")
-    hf = GPT2LMHeadModel.from_pretrained("gpt2", attn_implementation="eager").eval()
+    from transformers import GPT2LMHeadModel
+    tok = gpt2_tokenizer()
+    hf = GPT2LMHeadModel.from_pretrained(BASE, attn_implementation="eager").float().eval()  # patched: BASE, fp32
     m = LM(50257, 50257, 1024, p=0.0).eval()
     copy_blocks(m, hf.state_dict())
     with torch.no_grad():
@@ -441,8 +594,10 @@ def check(g):
         m.wpe.weight.copy_(hf.state_dict()["transformer.wpe.weight"])
         ids = torch.tensor([tok.encode("is_fraud is True, amount_usd is 61.16, card_type is Visa")])
         d = (m(ids) - hf(ids).logits).abs().max().item()
-    print("max logit difference vs Hugging Face GPT-2:", d)
+    print(f"max logit difference vs Hugging Face {BASE}:", d, flush=True)
     assert d < 1e-2
+    if g is None:                                   # patched: the row checks below are for the compact format
+        return
     R = Rows(g)
     gen = torch.Generator(device=dev).manual_seed(0)
     idx = torch.tensor([0, 1], device=dev)
@@ -476,31 +631,42 @@ def bench(g):
     ydev = torch.as_tensor(np.maximum(g["y"], 0), device=dev)
     rows = np.arange(g["ntr"])
     for bs in (32, 64):
+        if CUDA:
+            torch.cuda.reset_peak_memory_stats()
         m = from_gpt2(g)
         r = train(m, R, ydev, rows, 1, bs, LR, f"bench{bs}", 1, max_steps=150)
-        print(f"train batch {bs}: {r:.0f} rows/s, peak {torch.cuda.max_memory_allocated() / 2**30:.2f} GB", flush=True)
+        peak = torch.cuda.max_memory_allocated() / 2**30 if CUDA else 0.0
+        print(f"{BASE} train batch {bs}: {r:.0f} rows/s, peak {peak:.2f} GB", flush=True)
         (CK / f"bench{bs}.pt").unlink(missing_ok=True)
     a = np.arange(40000)
-    for bs in (256, 512):
+    for bs in (SCORE_BS, 2 * SCORE_BS):
         t = time.time()
         score(m, R, a, 1, 1, bs=bs)
-        torch.cuda.synchronize()
-        print(f"score batch {bs}: {len(a) / (time.time() - t):.0f} rows/s (both labels, one order)", flush=True)
+        if CUDA:
+            torch.cuda.synchronize()
+        print(f"{BASE} score batch {bs}: {len(a) / (time.time() - t):.0f} rows/s (both labels, one order)", flush=True)
 
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("mode", choices=["check", "bench", "run"])
     ap.add_argument("--folds", default="0,1,2,3,4,all")
+    ap.add_argument("--stages", default="rep,fit,oof,test")  # patched
     a = ap.parse_args()
     if os.name == "nt":  # patched: Windows-only keep-awake call
         ctypes.windll.kernel32.SetThreadExecutionState(0x80000001)
     torch.manual_seed(SEED)
-    g = load_data()
-    if a.mode == "check":
-        check(g)
-    elif a.mode == "bench":
-        bench(g)
-    else:
-        log(f"start: epochs {EPOCHS} batch {BATCH} lr {LR} K {K_OOF}/{K_TEST}/{K_REFIT} seed {SEED} T {g['T']} V {g['V']}")
-        run(g, a.folds.split(","))
+    try:
+        if a.mode == "check":
+            check(None if NATURAL else load_data())
+        elif a.mode == "bench":
+            bench(load_data())
+        else:
+            g = load_data()
+            dl = time.strftime("%m-%d %H:%M UTC", time.gmtime(DEADLINE)) if DEADLINE else "none"
+            log(f"start: base {BASE} natural {NATURAL} epochs {EPOCHS} batch {BATCH} lr {LR} K {K_OOF}/{K_TEST}/{K_REFIT} "
+                f"seed {SEED} T {g['T']} V {g['V']} folds {a.folds or '-'} stages {a.stages} deadline {dl}")
+            run(g, [f for f in a.folds.split(",") if f], a.stages.split(","))
+    except Deadline as e:                            # patched: state saved; a later session continues from it
+        log(f"stopped for the deadline in {e}; the saved state continues in the next session")
+        sys.exit(75)
