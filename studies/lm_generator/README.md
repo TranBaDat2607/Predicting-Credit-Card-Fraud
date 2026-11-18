@@ -48,14 +48,18 @@ Two own seeds differ by 75 ± 47u on fold 0, but all three reruns sit 90-230u be
 code differences from megayak's script are fp16 + GradScaler (T4 has no bf16) instead of bf16, and the data paths.
 A weaker seed still adds to the stack (s11 +2.1u on both folds), so LM seeds carry value beyond their own AUC.
 
-**Measured costs on Kaggle T4** (one GPU):
+Seed noise: the compact reruns spread 60-70u per fold (s7, s11, s12, megayak). The two natural-format public runs
+(masaya, s2026: same code, different seeds) agree within 31u on fold 0 and 5u on fold 1. A one-seed m42 vs s42
+difference therefore carries seed noise on top of its DeLong SE.
+
+**Measured costs on Kaggle T4** (one GPU, 2026-11-18 session logs):
 
 | | GPT-2 small, compact | GPT-2 medium, compact | distilgpt2, natural |
 |---|---|---|---|
+| replica epoch (20k rows, batch 16) | 1.36 min (245 rows/s) | 4.38 min (76 rows/s) | 2.12 min (157 rows/s) |
+| replica, 60 epochs | 82 min | 4.4 h | 2.1 h |
 | scoring, rows/s (both labels, one order) | | 186 | |
-| replica epoch (20k rows, batch 16) | | | 2.0 min |
-
-(filled in as the sessions report)
+| one fold: 8 epochs on 560k rows + OOF (K=10), projected | ~5.7 h | ~16 h (two sessions) | ~8.5 h |
 
 **Sessions** (account dangvudinh; inputs: private dataset `dangvudinh/s6e11-lm-data`, the CSVs only):
 

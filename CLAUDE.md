@@ -82,7 +82,11 @@ which loads only when opened; results go in `python -m kgkit ledger decide` and 
   leaky: CV can't certify it and public can't either (paired SE vs 0023 16u). Generator = GReaT target-first T=0.7.
 - Closed directions (all within noise of the stack): own target-first LM 0016/0017, AO-ARM 0018/0019, masking/recon
   0010-0015, MLP 0012, GLM-boost 0008/0009, BPE keys 0026/0027, RealMLP, TabPFN-3.5 context, RTD 0030-0033, level-3 0035,
-  C/AUC-refine 0028/0029, deep mining 0039-0047, stacking strategies 0048-0099. Untested: a stronger generator LM (GPU).
+  C/AUC-refine 0028/0029, deep mining 0039-0047, stacking strategies 0048-0099.
+- In progress (phase "Generator LM screens"): GPT-2 medium vs small vs distilgpt2-natural, seed 42, folds 0-1 on Kaggle
+  T4 (studies/lm_generator: rule fixed before results, probe_member.py). Medium is ~16 h per fold: runs span sessions
+  (exact resume) and accounts (helper accounts have not joined: make_kernel.py --no-competition + `src/lm_handoff.py data`;
+  state moves with `lm_handoff.py pull/push`, only on the user's home network, uploads here are 0.1-0.4 MB/s).
 - Planned finals: **0052 + 0099** (0099 = 50/50 logit-rank average of 0052 and wide_lm, CV 0.95253, public 0.95308).
   Fallback 0023 + 0038: within noise of them. Pick by nested CV, not public; select on the website (auto-pick = best public).
 - Standing gotchas:
@@ -91,5 +95,6 @@ which loads only when opened; results go in `python -m kgkit ledger decide` and 
   - Public paired SE for close stack pairs is 3-16u (`ledger compare --public-n 60000`), not the 2.4u once noted.
   - Check every public member's split before pooling (sameershaikh27 10-fold, alexchilton scored-fold early stop).
   - Submit with `python src/submit_ipv4.py subs/<id>.csv "<msg>"` (IPv6 to googleapis is broken); `--poll <ref>` for scores.
+  - `kaggle kernels logs` is empty while a GPU session runs: mirror it with `src/kaggle_logstream.py <owner/kernel>`.
   - Foreground Bash > ~6 min gets SIGTERM: background long runs; one CPU-heavy job at a time (12 threads, 15 GB RAM).
   - Competition data is in git history (src/train_rtd.py, studies/tabpfn_context/meta_320k.json): fix before public.

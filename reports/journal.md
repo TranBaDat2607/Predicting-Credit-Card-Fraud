@@ -198,3 +198,18 @@ spline-logistic member, then hill-climb blend.
   written on 2026-11-17: 0034's -38u public is -4.6 SE (wide stacks carry real test signal), 0038's +6u is +0.7 SE.
   The deep-mining "fake private" draws (240k of 700k without replacement) understated the SD by ~19% (finite
   population); conclusions unchanged.
+
+### 2026-11-18 — generator LM screen on Kaggle T4 (studies/lm_generator/)
+- User: GPU time is not the limit (many accounts); runs must checkpoint and continue on another account when one
+  runs out; pick the best model. Choice: GPT-2 medium, compact format (same tokenizer as the generator, the largest
+  GPT-2 that fits a T4 at this batch). Arms on folds 0-1, seed 42: s42 small (control, megayak's seed), m42 medium,
+  n42 distilgpt2 natural text (GReaT's default). Rule fixed before results in the study README.
+- Pipeline (`third_party/megayak_lm/lm_member.py` patched, `kernels/lm_tf/make_kernel.py`, `src/lm_handoff.py`):
+  deadline stops save model + optimizer + scaler + RNG mid-epoch; resumed runs are bit-identical locally (three
+  interruptions; a capped two-GPU session continued from its output or from a handoff dataset).
+- Helper accounts have not joined the competition: their sessions read the CSVs from a private dataset
+  (`lm_handoff.py data`; user approved dangvudinh). Uploads from this network run 0.1-0.4 MB/s, so checkpoints
+  (medium: 1.4 GB weights, 4.3 GB with optimizer) move between accounts only from the user's home network.
+- Before the screen, own 11-14 T4 runs vs megayak (same code but fp16 + GradScaler instead of bf16): s11 -228u /
+  -161u (folds 0/1), s12 -153u (fold 0); goodpjw2008's seed 7 -97u / -91u. Yet s11 adds +2.1u to the 0052-recipe
+  stack on both folds. Medium measures 3.2x GPT-2 small per row on T4 (~16 h per fold incl. OOF).
