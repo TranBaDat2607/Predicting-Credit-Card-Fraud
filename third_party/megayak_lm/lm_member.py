@@ -457,6 +457,7 @@ def score(m, R, rows, K, seed, bs=256, dtype=torch.float16, part=None):
         if f is not None:
             save_np(f, r)
         last = time.time() - t
+        log(f"{part or 'score'}: order {k + 1}/{K} done, {last / 60:.1f} min ({len(rows) / last:.0f} rows/s)")  # patched: progress
     del out
     if CUDA:
         torch.cuda.empty_cache()

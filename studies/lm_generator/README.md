@@ -83,5 +83,20 @@ s42 (control; session `s6e11-lm-s42-f01`, fold 0 353 min incl. the 82-min replic
   which shares their environment.
 - s42 adds nothing to the stack (both folds within 1.3u of zero). More GPT-2 small seeds: not worth a 5-fold run.
 
-m42, n42: replicas done (medium 264 min, distilgpt2 128 min). Folds 0-1 running: m42 in `s6e11-lm-m42-f01`
-(12 h cap, ~16 h per fold: a second session finishes them), n42 next.
+m42 (GPT-2 medium; replica 264 min, folds 0-1 over two sessions on two accounts: `dangvudinh/s6e11-lm-m42-f01`
+epochs 1-7, then `dngnguyc/s6e11-lm-m42-f01-r2` from an exact resume handed over by output links; training 16.7 h
+per fold plus 130 min of OOF scoring; log `work/logs/probe_m42.log`):
+
+| | fold 0 | fold 1 |
+|---|---|---|
+| AUC (K=10 orders) | 0.93286 | 0.93706 |
+| vs s42 (paired DeLong) | −1437 ± 140u (z −10.3) | −1258 ± 130u (z −9.7) |
+| stack gain, 0052 recipe | −1.4 ± 2.2u | −1.7 ± 3.6u |
+| eval curve (epochs 2/4/6/8) | .9441 .9442 .9390 .9307 | .9484 .9480 .9450 .9368 |
+
+- **Rule: m42 rejected** (loses to s42 by ~10 SE on both folds; stack gain negative on both). Medium overfits the
+  140k training rows from epoch 4 on under the megayak recipe (8 epochs, lr 5e-5); the eval curve shows it, but the
+  rule fixed epoch 8 beforehand, so no earlier epoch is picked after the fact. Its epoch-2 eval matches s42's, so
+  even a tuned schedule would at best tie the small model, which already adds nothing to the stack.
+
+n42 (distilgpt2-natural): folds 0-1 running in `dngnguyc/s6e11-lm-n42-f01`.
