@@ -66,4 +66,22 @@ difference therefore carries seed noise on top of its DeLong SE.
 - `s6e11-lm-rep-m42-n42` (cap 5 h): medium and distilgpt2 checks, benches and replicas.
 - `s6e11-lm-s42-f01` (cap 9 h): s42 replica, then folds 0 and 1.
 
-**Results.** Pending.
+**Results.**
+
+s42 (control; session `s6e11-lm-s42-f01`, fold 0 353 min incl. the 82-min replica, fold 1 394 min; log `work/logs/probe_s42.log`):
+
+| | fold 0 | fold 1 |
+|---|---|---|
+| AUC (K=10 orders) | 0.94723 | 0.94963 |
+| vs megayak (same seed 42) | −128 ± 53u | −105 ± 55u |
+| stack gain, 0052 recipe (cross-fitted over folds 0-1) | −1.3 ± 1.5u | +0.5 ± 1.5u |
+| eval curve (epochs 2/4/6/8, held-out subset) | .9443 .9459 .9463 .9459 | .9490 .9499 .9500 .9501 |
+
+- Megayak's own seed on T4 fp16 lands 105-128u below megayak, like every other T4 rerun (s11, s12) and the public
+  seed-7 rerun (−97u / −91u). Five reruns all below megayak by 90-230u: megayak's run is the outlier (seed luck
+  or something in his environment, bf16 among them), not our T4 setup alone. m42 and n42 are judged against s42,
+  which shares their environment.
+- s42 adds nothing to the stack (both folds within 1.3u of zero). More GPT-2 small seeds: not worth a 5-fold run.
+
+m42, n42: replicas done (medium 264 min, distilgpt2 128 min). Folds 0-1 running: m42 in `s6e11-lm-m42-f01`
+(12 h cap, ~16 h per fold: a second session finishes them), n42 next.

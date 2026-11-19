@@ -3,7 +3,8 @@
 run.py embeds third_party/megayak_lm/lm_member.py and runs one queue of tasks per GPU, one task after another. Each
 task resumes from the state restored at start and stops cleanly before the session cap (exit 75), so a run continues
 in a later session: on the same account by attaching the previous session (--kernel <user>/<slug>), on another
-account by attaching a handoff dataset (--dataset <user>/<slug>, made by src/lm_handoff.py). The state lives in
+account by fetching it inside Kaggle from the previous session's output links (--links <file>, saved by
+`src/lm_handoff.py links` as the owner), or by attaching a handoff dataset (--dataset <user>/<slug>). The state lives in
 /kaggle/working/lm, which is the session's output: cache*.npz, ckpt/<tag>/ (replica, fold checkpoints, final fold
 weights), out/<tag>/ (per-order scores, eval curves, run.log).
 
@@ -74,6 +75,45 @@ def wanted(rel):
         return p[0] in CACHES
     return len(p) == 3 and p[0] in ("ckpt", "out") and p[1] in TAGS and not p[2].endswith((".lock", ".tmp"))
 
+
+# 0. state of another account's session, fetched by its output links (lm_handoff.py links), checked by size
+def fetch(rel, url, size):
+    import socket, requests, urllib3.util.connection as uc
+    uc.allowed_gai_family = lambda: socket.AF_INET
+    dst = os.path.join(LM, rel)
+    if os.path.exists(dst):  # a file lands only after its size check; one present may have grown since (run.log)
+        return True
+    os.makedirs(os.path.dirname(dst), exist_ok=True)
+    for attempt in range(3):
+        try:
+            t = time.time()
+            with requests.get(url, stream=True, timeout=120) as r:
+                r.raise_for_status()
+                n = int(r.headers.get("content-length") or -1)
+                with open(dst + ".part", "wb") as fo:
+                    for ch in r.iter_content(8 << 20):
+                        fo.write(ch)
+            got = os.path.getsize(dst + ".part")
+            if (n >= 0 and got != n) or (size is not None and got != size):
+                raise IOError(f"got {got} bytes, expected {size if size is not None else n}")
+            os.replace(dst + ".part", dst)
+            say(f"fetched {rel} ({got / 2**20:.0f} MB, {got / 2**20 / max(time.time() - t, 1e-3):.0f} MB/s)")
+            return True
+        except Exception as e:
+            say(f"fetch {rel}: attempt {attempt + 1} failed: {repr(e)[:200]}")
+            time.sleep(10)
+    if os.path.exists(dst + ".part"):
+        os.remove(dst + ".part")
+    return False
+
+
+if CFG.get("fetch"):
+    say(f"fetching {len(CFG['fetch'])} files, {sum(s or 0 for _, s in CFG['fetch'].values()) / 2**30:.2f} GB, from "
+        + ", ".join(CFG["fetch_from"]))
+    bad = [rel for rel, (u, s) in sorted(CFG["fetch"].items()) if not fetch(rel, u, s)]
+    if bad:
+        say(f"ABORT: could not fetch {bad}. Expired links? Save new ones (lm_handoff.py links) and push again")
+        sys.exit(4)
 
 found = []
 for mk in sorted(glob.glob(INP + "/**/LMSTATE", recursive=True)):
@@ -226,10 +266,14 @@ if __name__ == "__main__":
     ap.add_argument("--fill1", action="append", default=[])
     ap.add_argument("--kernel", action="append", default=[], help="earlier session of this account whose lm/ state to restore")
     ap.add_argument("--dataset", action="append", default=[], help="handoff dataset (lm__* files) to restore")
+    ap.add_argument("--links", action="append", default=[],
+                    help="links file of another account's session (src/lm_handoff.py links): the session fetches the "
+                         "files of its tags from there. The links work without a login, so such a kernel is written "
+                         "to work/lm_kernels (not in git) unless --out says otherwise")
     ap.add_argument("--env", default="", help="env for every task, K=V;K=V")
     ap.add_argument("--margin-min", type=float, default=20.0, help="tasks stop this long before the cap")
     ap.add_argument("--user", default=None, help="kernel owner (default: the active Kaggle account)")
-    ap.add_argument("--out", default="kernels/lm_tf")
+    ap.add_argument("--out", default=None, help="default kernels/lm_tf, or work/lm_kernels with --links")
     ap.add_argument("--local", action="store_true", help="test build: no GPU check, no CUDA_VISIBLE_DEVICES")
     ap.add_argument("--no-competition", action="store_true",
                     help="do not attach the competition (accounts that have not joined it): the token caches must come "
@@ -247,11 +291,25 @@ if __name__ == "__main__":
     caches = sorted({"cache_nat.npz" if t["env"].get("NATURAL") == "1" else "cache.npz" for ts in queues.values() for t in ts})
     user = a.user or subprocess.run([sys.executable, "-m", "kgkit", "whoami"], capture_output=True, text=True,
                                     env={**__import__("os").environ, "PYTHONPATH": KG}).stdout.split()[-1]
+    fetch, fetch_from = {}, []
+    for lf in a.links:
+        L = json.loads(Path(lf).read_text())
+        fetch_from.append(f"{L['kernel']} (links of {L['fetched_at']})")
+        for rel, v in L["files"].items():
+            p = rel.split("/")
+            if (rel in caches if len(p) == 1 else len(p) == 3 and p[0] in ("ckpt", "out") and p[1] in runs) \
+                    and not rel.endswith((".lock", ".tmp")):
+                fetch.setdefault(rel, [v["url"], v["size"]])
+        print(f"links {lf}: {L['kernel']}, saved {L['fetched_at']}")
+    for rel, (_, sz) in sorted(fetch.items()):
+        print(f"  fetch {rel}  {(sz or 0) / 2**20:.0f} MB")
+    if a.links and not fetch:
+        raise SystemExit("the links files hold nothing for this session's tags and caches")
     cfg = dict(slug=a.slug, hours=a.hours, margin_min=a.margin_min, local=a.local, env=kv(a.env), queues=queues,
-               tags=sorted(runs), caches=caches)
+               tags=sorted(runs), caches=caches, fetch=fetch, fetch_from=fetch_from)
     src = base64.b64encode(Path("third_party/megayak_lm/lm_member.py").read_bytes()).decode()
     run = RUN.replace("__CFG__", base64.b64encode(json.dumps(cfg).encode()).decode()).replace("__SRC__", src)
-    d = Path(a.out) / a.slug
+    d = Path(a.out or ("work/lm_kernels" if a.links else "kernels/lm_tf")) / a.slug
     d.mkdir(parents=True, exist_ok=True)
     (d / "run.py").write_text(run)
     (d / "kernel-metadata.json").write_text(json.dumps({
