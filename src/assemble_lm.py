@@ -2,6 +2,8 @@
 
     python src/assemble_lm.py --seed 11 --name lm_tf_s11            # all 5 folds present -> ledger record
     python src/assemble_lm.py --seed 11 --name lm_tf_s11 --preview  # fold AUCs of what has arrived, nothing logged
+    python src/assemble_lm.py --seed 42 --name lm_n42 --base distilgpt2 --natural \
+        --dirs "work/lmstate/*/lm/out/n42"                         # runs of make_kernel.py tags (out/<tag>/)
 
 Each Kaggle session writes, per fold f, lm/out/s<seed>_g<gpu>/oof_f.npy: log p(row | y) for y in {0, 1} under K_OOF
 random column orders, rows = fold f's validation rows in train order (StratifiedKFold(5, shuffle, 42) on is_fraud, the
@@ -31,9 +33,11 @@ def bayes(ll, prior):
     return t - f + np.log(prior / (1 - prior))
 
 
-def find(seed, kind, f):
-    hits = sorted(glob.glob(f"data/ext/kout-lm-tf-*/lm/out/s{seed}_g*/{kind}_{f}.npy"))
-    assert len(hits) <= 1, hits
+def find(seed, kind, f, dirs=None):
+    pats = dirs or [f"data/ext/kout-lm-tf-*/lm/out/s{seed}_g*"]
+    hits = sorted({os.path.realpath(h) for d in pats for h in glob.glob(f"{d}/{kind}_{f}.npy")})
+    if len(hits) > 1:   # the same fold in two sessions (copied forward by a links handoff): must be identical
+        assert all(np.array_equal(np.load(hits[0]), np.load(h)) for h in hits[1:]), hits
     return hits[0] if hits else None
 
 
@@ -43,6 +47,10 @@ def main():
     ap.add_argument("--name", required=True)
     ap.add_argument("--preview", action="store_true")
     ap.add_argument("--notes", default="")
+    ap.add_argument("--dirs", nargs="+", default=None, help="glob(s) of out/<tag> folders holding oof_<f>/test_<f>.npy")
+    ap.add_argument("--base", default="gpt2")
+    ap.add_argument("--natural", action="store_true", help="the run used natural-text rows (NATURAL=1)")
+    ap.add_argument("--parent", default=None)
     args = ap.parse_args()
     t0 = time.time()
     y = pd.read_csv("data/train.csv", usecols=["is_fraud"])["is_fraud"].to_numpy().astype(int)
@@ -51,7 +59,7 @@ def main():
     oof = np.full(len(y), np.nan)
     tests, scores, srcs = [], [], []
     for f in range(5):
-        fo, ft = find(args.seed, "oof", f), find(args.seed, "test", f)
+        fo, ft = find(args.seed, "oof", f, args.dirs), find(args.seed, "test", f, args.dirs)
         if fo is None or ft is None:
             print(f"fold {f}: not there yet")
             continue
@@ -68,16 +76,16 @@ def main():
     if done.any():
         print(f"seed {args.seed}: {len(scores)} fold(s), pooled AUC {roc_auc_score(y[done], oof[done]):.5f}")
     if args.preview:
-        np.save(f"work/lm_s{args.seed}_partial_oof.npy", oof)
+        np.save(f"work/lm_{args.name}_partial_oof.npy", oof)
         print("preview: nothing logged; partial OOF (NaN = missing folds) -> work/")
         return
     assert done.all(), "not all folds are there; use --preview"
     rec = Ledger().log(
         args.name, roc_auc_score(y, oof), fold_scores=scores, model="gpt2_target_first_lm",
-        params={"seed": args.seed, "epochs": 8, "batch": 32, "lr": 5e-5, "amp": "float16",
+        params={"seed": args.seed, "base": args.base, "natural": args.natural, "epochs": 8, "batch": 32, "lr": 5e-5, "amp": "float16",
                 "orders_oof": 10, "orders_test": 4, "source": "third_party/megayak_lm/lm_member.py (CC0), patched"},
         features=["all raw columns, label first, random column order"], notes=args.notes,
-        oof=oof, test_pred=np.mean(tests, 0), runtime_s=round(time.time() - t0, 1), tags=["lm", "gpu"])
+        oof=oof, test_pred=np.mean(tests, 0), parent=args.parent, runtime_s=round(time.time() - t0, 1), tags=["lm", "gpu"])
     print("logged", rec["id"])
 
 

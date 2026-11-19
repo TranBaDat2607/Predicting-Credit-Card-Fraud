@@ -213,3 +213,13 @@ spline-logistic member, then hill-climb blend.
 - Before the screen, own 11-14 T4 runs vs megayak (same code but fp16 + GradScaler instead of bf16): s11 -228u /
   -161u (folds 0/1), s12 -153u (fold 0); goodpjw2008's seed 7 -97u / -91u. Yet s11 adds +2.1u to the 0052-recipe
   stack on both folds. Medium measures 3.2x GPT-2 small per row on T4 (~16 h per fold incl. OOF).
+
+### 2026-11-19 — generator LM screen decided (studies/lm_generator/, ledger 0100-0102)
+- s42 (control) adds ~0 to the stack (-1.3u / +0.5u). m42 (medium) loses to s42 by ~10 SE on both folds and overfits
+  from epoch 4 (eval .944 -> .931): rejected. n42 (distilgpt2, natural text) beats s42 (+178u / +81u) and is the first
+  own LM with a positive stack gain on both folds (+4.2 +/- 2.4u, +2.8 +/- 4.2u): promoted by the pre-registered rule.
+  Its eval curve still rises at epoch 8.
+- Costs on T4: n42 6.7-7.1 h training + 75-80 min OOF scoring per fold; test scoring ~65 min per fold model (K=4).
+- Full run: folds 2-4 + test for all five fold models in two ~9.6 h sessions, state from the f01 session's links;
+  the idle T4 of the second session starts seed n43 (fill task, resumable).
+- Live-log fix: the driver now echoes every eval/epoch/score line (medium's decline was invisible live).

@@ -83,9 +83,11 @@ which loads only when opened; results go in `python -m kgkit ledger decide` and 
 - Closed directions (all within noise of the stack): own target-first LM 0016/0017, AO-ARM 0018/0019, masking/recon
   0010-0015, MLP 0012, GLM-boost 0008/0009, BPE keys 0026/0027, RealMLP, TabPFN-3.5 context, RTD 0030-0033, level-3 0035,
   C/AUC-refine 0028/0029, deep mining 0039-0047, stacking strategies 0048-0099.
-- In progress (phase "Generator LM screens"): GPT-2 medium vs small vs distilgpt2-natural, seed 42, folds 0-1 on Kaggle
-  T4 (studies/lm_generator: rule fixed before results, probe_member.py). Medium is ~17 h per fold: runs span sessions
-  (exact resume) and accounts (helper accounts have not joined: make_kernel.py --no-competition). State moves between
+- In progress (phase "Generator LM screens"): screen decided (0100-0102, studies/lm_generator): medium and small
+  rejected, **n42 = distilgpt2 natural text promoted** (stack gain +4.2u/+2.8u on folds 0-1). Full run: folds 2-4 +
+  test for all 5 fold models (kernels in work/lm_kernels/s6e11-lm-n42-f23 and -f4t, ~9.6 h each), then assemble 5-fold
+  OOF/test and decide it vs 0052 with the same paired test (`keep --member` or discard). Seed n43 runs as a fill task.
+  Runs span sessions (exact resume) and accounts (helper accounts have not joined: make_kernel.py --no-competition). State moves between
   accounts inside Kaggle: `lm_handoff.py links <owner>/<kernel>` as the owner, then the user switches accounts and the
   next session is built with `make_kernel.py --links` (output links work without login; 82 MB/s in a session). Kernels
   with links live in work/lm_kernels (not in git). pull/push through this machine is the fallback (uploads 0.1-0.4 MB/s away from home).

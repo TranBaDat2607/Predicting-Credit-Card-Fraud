@@ -99,4 +99,23 @@ per fold plus 130 min of OOF scoring; log `work/logs/probe_m42.log`):
   rule fixed epoch 8 beforehand, so no earlier epoch is picked after the fact. Its epoch-2 eval matches s42's, so
   even a tuned schedule would at best tie the small model, which already adds nothing to the stack.
 
-n42 (distilgpt2-natural): folds 0-1 running in `dngnguyc/s6e11-lm-n42-f01`.
+n42 (distilgpt2-natural; replica 127 min in `dangvudinh/s6e11-lm-rep-m42-n42`, folds 0-1 in
+`dngnguyc/s6e11-lm-n42-f01`: training 6.7-7.1 h per fold plus 75-80 min of OOF scoring; log `work/logs/probe_n42.log`):
+
+| | fold 0 | fold 1 |
+|---|---|---|
+| AUC (K=10 orders) | 0.94901 | 0.95044 |
+| vs s42 (paired DeLong) | +178 ± 61u (z +2.9) | +81 ± 62u (z +1.3) |
+| vs megayak's public OOF | +50 ± 49u | −24 ± 50u |
+| stack gain, 0052 recipe | **+4.2 ± 2.4u** | **+2.8 ± 4.2u** |
+| +n42 vs +s42 in the stack | +5.5 ± 2.6u | +2.3 ± 4.3u |
+| eval curve (epochs 2/4/6/8) | .9440 .9456 .9471 .9477 | .9488 .9500 .9512 .9511 |
+
+- **Rule: n42 promoted** (stack gain positive on both folds). The natural-text format and the smaller model beat
+  GPT-2 small on the compact format on both folds, and the eval curve still rises at epoch 8 (no overfitting, unlike
+  m42). The gain is small next to its SE, so the full 5-fold run decides it as a member (`keep --member` or not), with
+  the same paired comparison against 0052 on all folds.
+- Ledger: 0100 (s42, discard), 0101 (m42, discard), 0102 (n42, inconclusive = promoted), screen records with folds
+  0-1 only (`log_screens.py`; no OOF arrays, as two folds cannot be blended).
+- Full run: folds 2-4 plus test predictions for all five fold models (K=4 orders per test row), two sessions
+  (`work/lm_kernels/s6e11-lm-n42-f23`, `s6e11-lm-n42-f4t`), ~9.6 h each; state fetched from the f01 session's links.
