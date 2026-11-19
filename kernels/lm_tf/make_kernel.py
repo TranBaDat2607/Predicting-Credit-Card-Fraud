@@ -214,7 +214,7 @@ def worker(gpu, tasks):
 threads = [threading.Thread(target=worker, args=(g, ts)) for g, ts in CFG["queues"].items()]
 for th in threads:
     th.start()
-last = 0.0
+last, echoed = 0.0, {}
 has_fill = any(t.get("fill") for ts in CFG["queues"].values() for t in ts)
 while any(th.is_alive() for th in threads):
     time.sleep(1 if CFG["local"] else 30)
@@ -227,8 +227,11 @@ while any(th.is_alive() for th in threads):
             f = os.path.join(W, f"gpu{g}.log")
             if os.path.exists(f):
                 lines = [l for l in open(f, errors="replace").read().splitlines() if l.strip()]
-                if lines:
-                    say(f"gpu{g}: {lines[-1][:220]}")
+                seen = echoed.get(g, 0)       # every key line since the last echo (eval AUC, epoch done, scored), then the last
+                key = [l for l in lines[seen:-1] if any(s in l for s in ("eval AUC", "done", "trained", "scored", "AUC 0"))]
+                for l in key + lines[-1:]:
+                    say(f"gpu{g}: {l[:220]}")
+                echoed[g] = len(lines)
 
 # 5. summary; the state stays in /kaggle/working/lm for the next session
 status = {"slug": CFG["slug"], "tasks": [], "files": {}}
