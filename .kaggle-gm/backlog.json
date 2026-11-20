@@ -119,14 +119,14 @@
   "prob": 0.6,
   "cost": 6.0,
   "gpu_hours": 8.0,
-  "status": "todo",
+  "status": "done",
   "first_experiment": "",
   "exp_ids": [],
-  "result": "",
+  "result": "Done (0016, 0100-0104). studies/lm_coverage: the LM channel is saturated. 4 public LMs = +46.6u without the wide stacks but +3.4u in 0052's pool (wide stacks hold megayak+masaya); a 5th+6th LM (s11, n42) = -1.0u in both pools; mean value of one more LM from the 4th on -0.1..-0.3u. No more LM runs.",
   "screen_gain": null,
   "full_gain": null,
   "created": "2026-11-14T19:40:42",
-  "updated": "2026-11-14T20:27:25"
+  "updated": "2026-11-20T13:21:55"
  },
  {
   "id": 8,
@@ -320,11 +320,11 @@
   "status": "dropped",
   "first_experiment": "",
   "exp_ids": [],
-  "result": "studies/realmlp_value: removing all 11 RealMLP members from 0023 costs 0 (+1.2e-05), residual booster on raw features -6e-06, NN unique parts do not point at the residual: no room for a new RealMLP",
+  "result": "studies/realmlp_value (11-16): removing all 11 pool RealMLPs costs 0. Overturned for other recipes on 11-20 (studies/public_members_scout): the public PyTabKit RealMLPs add +6u, a recipe signal the pool lacked. An own RealMLP is still unneeded: the family saturates at 3 public members",
   "screen_gain": null,
   "full_gain": null,
   "created": "2026-11-16T09:56:33",
-  "updated": "2026-11-16T14:53:01"
+  "updated": "2026-11-20T14:43:22"
  },
  {
   "id": 19,
@@ -540,13 +540,16 @@
   "prob": 0.2,
   "cost": 1.0,
   "gpu_hours": 0.0,
-  "status": "todo",
+  "status": "done",
   "first_experiment": "",
-  "exp_ids": [],
-  "result": "",
+  "exp_ids": [
+   "0109_stack-0052-nn3"
+  ],
+  "result": "studies/public_members_scout: yekenot PyTabKit RealMLP (0107) + megayak PyTabKit RealMLP 8 seeds (0106) + yekenot TabM (0108) pooled into 0052 = 0109: +7.2u 5/5 (t 3.5), config chosen on the other folds +5.6u, without the wide stacks +8.4u, public 0.95309. queyrusi digit CNN on top of 0109 +0.5u (likely scored-fold early stop): not used",
   "screen_gain": null,
-  "full_gain": null,
-  "created": "2026-11-17T11:28:07"
+  "full_gain": 7.17e-05,
+  "created": "2026-11-17T11:28:07",
+  "updated": "2026-11-20T14:43:22"
  },
  {
   "id": 31,
@@ -565,5 +568,25 @@
   "full_gain": null,
   "created": "2026-11-17T11:28:07",
   "updated": "2026-11-18T02:38:03"
+ },
+ {
+  "id": 32,
+  "idea": "TabM multi-seed (8 seeds) on our folds as a member of 0109: yekenot's pytabkit recipe, fixed 1 epoch, scored fold never in fit",
+  "evidence": "0108 had the largest unique share of the NN members (3.1% vs 0052) and +0.9u on top of the RealMLPs (studies/public_members_scout)",
+  "source": "error-analysis",
+  "gain": 1.0,
+  "prob": 0.3,
+  "cost": 2.0,
+  "gpu_hours": 0.5,
+  "status": "done",
+  "first_experiment": "",
+  "exp_ids": [
+   "0111_tabm8-own"
+  ],
+  "result": "no gain: 8-seed member +0.22 +/- 0.73u on 0109 (3/5), +0.19u without the wide stacks, -0.06u on the seed-7 stack split; single seeds mean -0.13u (seed 0 +1.04u is the top of 8 draws: 0112/0113). As 0109's TabM in place of 0108: +0.28u (0114, equivalent). Gap check 0115/0116: 0108 honest (bit-identical refits with shuffled validation labels; its edge = seed luck). TabM channel saturated (studies/tabm_seeds)",
+  "screen_gain": null,
+  "full_gain": 2.2e-06,
+  "created": "2026-11-21T00:46:53",
+  "updated": "2026-11-21T01:56:17"
  }
 ]
