@@ -230,3 +230,17 @@ spline-logistic member, then hill-climb blend.
 - 0104 = 0052 + n42: +1.04u, 4/5, t 1.0; folds 2-4 (unseen at promotion) -0.2u. Inconclusive; baseline stays 0052.
   The screen's +4.2/+2.8u was mostly selection among three arms on the same two folds.
 - n43 fill reached epoch 7.86 on fold 0, eval below n42's. Own generator LMs stay within noise of the stack (as 0016/0017).
+
+### 2026-11-20 — LM coverage check: the channel is saturated (studies/lm_coverage)
+- User: check whether the 4 public LMs already cover what an LM can add, instead of training new ones. Six 5-fold LMs
+  (4 public + s11 + n42), exact 0052-recipe refits over all 64 LM subsets (+15 in the clean pool), residual and
+  order-noise analyses. No ledger records (ablations of existing members).
+- Without goodpjw2008's wide stacks the 4 public LMs add +46.6u (5/5); in 0052's pool +3.4 +/- 4.7u: the wide stacks
+  already hold megayak and masaya (their unique share rises 10x / 3.5x when the wide stacks go).
+- Saturated by the 4th LM: all 6 vs the 4 public = -1.0u in both pools (1/5); full-pool mean value of one more LM
+  +2.2, +0.7, +0.2, -0.1, -0.2, -0.3u for k = 0..5. Clean-pool rise 1 -> 4 LMs fits Spearman-Brown with r 0.556 =
+  the residual correlation (0.558): averaging out run noise; flat after 4. s11 costs -2.2 +/- 0.5u at every C.
+- Alone, an infinite LM average would be +28u over the 4 public; in the stack the fitted ceiling is already reached.
+  More column orders: < 10u on a single LM. An earlier unwritten probe (work/lm_loo_stack.py) had shown the -3.4u.
+- Decision: no more LM runs (n43 abandoned), backlog #7 done. Lesson: price the channel (leave-out + subset curve on
+  the existing members) before spending GPU on another member of a family the stack already has.

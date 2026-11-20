@@ -49,7 +49,7 @@ several-fold. So the label was drawn from its marginal as the start column, and 
 label. The Bayes-optimal scorer for these data is therefore the tempered class-conditional likelihood ratio, which
 is exactly what the five target-first GPT-2 LMs in 0023 estimate. This explains why every other family has
 saturated: AO-ARM, RTD, TabPFN, kNN, Chow-Liu and the masked MLP.
-
+c
 What remains untested is a GReaT replica: distilgpt2 fine-tuned on the original data, used as an LLR column or as
 the initialization of a target-first LM. It needs GPU (5 folds × ~7 GPU-h for an LM), and `transformers` is not
 installed locally, so no cheap CPU probe exists. The prior is weak: S6E9 2nd measured +2.8u for replica LLR

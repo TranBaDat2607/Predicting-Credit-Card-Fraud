@@ -83,9 +83,9 @@ which loads only when opened; results go in `python -m kgkit ledger decide` and 
 - Closed directions (all within noise of the stack): own target-first LM 0016/0017, AO-ARM 0018/0019, masking/recon
   0010-0015, MLP 0012, GLM-boost 0008/0009, BPE keys 0026/0027, RealMLP, TabPFN-3.5 context, RTD 0030-0033, level-3 0035,
   C/AUC-refine 0028/0029, deep mining 0039-0047, stacking strategies 0048-0099.
-- Generator LM screens done (studies/lm_generator, 0100-0104): medium overfits, small adds ~0; distilgpt2 natural text
-  (n42) promoted on folds 0-1 but the full 5-fold stack 0104 = 0052 + n42 is +1.0u (4/5, t 1.0) and -0.2u on the
-  unseen folds 2-4: inconclusive, baseline stays 0052. n43 fold 0 state saved at epoch 7.86 in datne11/s6e11-lm-n42-f4t.
+- LMs closed: the LM channel is saturated (studies/lm_coverage; screens studies/lm_generator 0100-0104). The 4 public
+  LMs are worth +47u without goodpjw2008's wide stacks (they hold megayak + masaya) but +3.4u in 0052's pool; a 5th + 6th
+  LM (s11, n42) = -1.0u in both pools; one more LM is worth <= 0 from the 4th on. No more LM GPU runs (n43 abandoned).
   Cross-account handoff: `lm_handoff.py links <owner>/<kernel>` as the owner, then `make_kernel.py --links` (kernels
   with links live in work/lm_kernels, not in git); pull a private kernel's outputs only as its owner account.
 - Planned finals: **0052 + 0099** (0099 = 50/50 logit-rank average of 0052 and wide_lm, CV 0.95253, public 0.95308).
