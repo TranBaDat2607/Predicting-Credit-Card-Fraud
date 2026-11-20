@@ -25,6 +25,7 @@ ap.add_argument("--name", required=True)
 ap.add_argument("--check", action="store_true", help="no member added, nothing logged: must reproduce 0052")
 ap.add_argument("--add", action="append", default=[], help="ledger id of a member (artifacts/<id>/oof.npy, test.npy)")
 ap.add_argument("--notes", default="")
+ap.add_argument("--parent", default="0052_strat-full-cbag", help="the record this one is compared with")
 a = ap.parse_args()
 
 z = np.load(os.path.join(ROOT, "work/dm/stack0023_cache.npz"))
@@ -63,5 +64,5 @@ rec = Ledger().log(a.name, cv, fold_scores=scores, model="stack_cbag",
                    params={"recipe": "0052 C-bag (exact Newton, C in " + json.dumps(CS) + ")", "pool": "0023's 108 members",
                            "added": a.add, "script": "studies/lm_generator/stack_plus.py"},
                    features=["0023 pool"] + a.add, notes=a.notes, oof=oof, test_pred=test,
-                   parent="0052_strat-full-cbag", tags=["stack"])
+                   parent=a.parent, tags=["stack"])
 print("logged", rec["id"])
