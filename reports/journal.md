@@ -230,3 +230,67 @@ spline-logistic member, then hill-climb blend.
 - 0104 = 0052 + n42: +1.04u, 4/5, t 1.0; folds 2-4 (unseen at promotion) -0.2u. Inconclusive; baseline stays 0052.
   The screen's +4.2/+2.8u was mostly selection among three arms on the same two folds.
 - n43 fill reached epoch 7.86 on fold 0, eval below n42's. Own generator LMs stay within noise of the stack (as 0016/0017).
+
+### 2026-11-20 — LM coverage check: the channel is saturated (studies/lm_coverage)
+- User: check whether the 4 public LMs already cover what an LM can add, instead of training new ones. Six 5-fold LMs
+  (4 public + s11 + n42), exact 0052-recipe refits over all 64 LM subsets (+15 in the clean pool), residual and
+  order-noise analyses. No ledger records (ablations of existing members).
+- Without goodpjw2008's wide stacks the 4 public LMs add +46.6u (5/5); in 0052's pool +3.4 +/- 4.7u: the wide stacks
+  already hold megayak and masaya (their unique share rises 10x / 3.5x when the wide stacks go).
+- Saturated by the 4th LM: all 6 vs the 4 public = -1.0u in both pools (1/5); full-pool mean value of one more LM
+  +2.2, +0.7, +0.2, -0.1, -0.2, -0.3u for k = 0..5. Clean-pool rise 1 -> 4 LMs fits Spearman-Brown with r 0.556 =
+  the residual correlation (0.558): averaging out run noise; flat after 4. s11 costs -2.2 +/- 0.5u at every C.
+- Alone, an infinite LM average would be +28u over the 4 public; in the stack the fitted ceiling is already reached.
+  More column orders: < 10u on a single LM. An earlier unwritten probe (work/lm_loo_stack.py) had shown the -3.4u.
+- Decision: no more LM runs (n43 abandoned), backlog #7 done. Lesson: price the channel (leave-out + subset curve on
+  the existing members) before spending GPU on another member of a family the stack already has.
+
+### 2026-11-20 — Scout: public PyTabKit NN members add +7u to 0052 (0109); 0110 replaces 0099 (studies/public_members_scout)
+
+- User: scout whether anyone found a way to improve; if not, mine for what 0052 / 0099 do not cover.
+- Board top (0.9545-0.9553) is board-fitted; the best honest public stacks are at or below 0052. wenimohamed's
+  zero-fraud zones re-derived on the training folds: -30u (+0.3u when keeping the author's cutoffs). New GBDT/GLM banks
+  (weni BPE, busyaprime 52) ~0; queyrusi digit CNN +0.5u on 0109 (likely scored-fold early stop): not used.
+- Three PyTabKit NN members (megayak RealMLP 8 seeds = 0106, yekenot RealMLP n_ens 16 = 0107, yekenot TabM = 0108;
+  our folds, last epoch, TE in fold) add +7.2 +/- 2.5u to 0052, 5/5. Without the wide stacks +8.4u; the wide-stack
+  weights fall; config chosen on the other folds +5.6u; stack outer CV on seed 7 +7.3u. The two RealMLPs' unique
+  parts correlate 0.83: recipe signal the pool's 11 RealMLPs lacked (why studies/realmlp_value saw no room).
+- 0109 = 0052 recipe + 0106-0108: CV 0.952510, public 0.95309 (0052 0.95297). 0110 = 0099 recipe on 0109: CV 0.952573,
+  +4.2u vs 0099 5/5, public 0.95316 (best public; 0099 0.95308). Public paired SE 8.5u: a check, not evidence.
+- NN family saturated at 3 members (6 members +7.15u). Residual booster on 0109 (raw + counts + decimals) -4.0u.
+- Decision: 0109 = new baseline; finals plan 0109 + 0110 (fallback 0052 + 0099); no GPU runs for more NN or LM seeds.
+
+### 2026-11-20 — Own 8-seed TabM: nothing to add to 0109 (studies/tabm_seeds, ledger 0111-0114)
+
+- User: run an 8-seed TabM on our folds with a fixed epoch count, with no scored-fold selection or leakage, and measure
+  what it adds to 0109 with the scout's checks. The recipe was yekenot's (0108) on 2x T4, 0.49 GPU-hours. The design
+  was fixed before the run:
+  - one epoch;
+  - pytabkit's required validation set = 8192 training-part rows;
+  - TE cross-fitted inside the training part;
+  - folds checked by sha256;
+  - the member = the mean logit over the 8 seeds.
+- Single seeds 0.94745-0.94846 OOF, about 99u below 0108's single seed (0.94900). Not the vocabulary (0.13% of rows)
+  and not calibration (none).
+- Gap check (0115/0116, seed 42 on our folds):
+  - with the scored fold as validation it reproduces 0108 (OOF rank corr 0.99993, folds within 4u);
+  - with training rows as validation it scores 0.94850, above all 8 seeds;
+  - scored minus training is +50u (t 1.7).
+  A CPU refit is bit-identical with shuffled or flipped validation labels; only an unseen validation category
+  changes the model (a new init). 0108 is honest: seed luck, not leakage.
+- The same refit test on 0109's RealMLPs:
+  - 0106 (megayak, `stop_epoch=2`) ignores the validation labels (bit-identical refits);
+  - 0107 (yekenot, best of 3 epochs) picks its epoch on them, but its log shows the metric falling every epoch, and
+    keeping the last epoch is bit-identical to `stop_epoch=3`.
+  None of 0109's gain comes from the scored folds' labels.
+- 0111 (8 seeds) on 0109: +0.22 +/- 0.73u (3/5). Without the wide stacks +0.19u; stack outer CV on seed 7 -0.06u.
+  Discard.
+- Seed 0 alone: +1.04u on 5/5 folds, and chosen on the other folds among 13 configs, but it is the top of 8 draws:
+  - the other seeds give -0.94..+0.16u (mean of 8 -0.13u, spread 0.59u = the paired SE);
+  - a seed's 5 fold models share its random state, so its luck repeats in every fold.
+  0113 (0109 + seed 0): inconclusive.
+- Swap: on 0052 + the two RealMLPs, 0111 adds +1.21u and 0108 +0.93u. 0114 = 0109 with 0111 in place of 0108 is
+  +0.28u, 3/5, test rank corr 0.99998: equivalent. 0109's TabM gain does not depend on 0108's validation set.
+- Decision: finals unchanged (0109 + 0110). 0114 is an equivalent alternative and not needed. The PyTabKit NN family
+  is closed.
+
