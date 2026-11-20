@@ -137,3 +137,6 @@ n42 (distilgpt2-natural; replica 127 min in `dangvudinh/s6e11-lm-rep-m42-n42`, f
   (.9428 .9445 .9453 at epochs 2/4/6) runs *below* n42's on the same fold (.9440 .9456 .9471).
 - Lesson: a screen that picks the best of several arms on two folds overstates the winner. The promote rule should
   require the full run's unseen folds to carry the gain, or price in the selection (a held-out fold for the decision).
+
+**Follow-up (2026-11-20, studies/lm_coverage).** The LM channel was saturated before these screens started: in 0052's
+pool the 4 public LMs together are worth +3.4u, a 5th and 6th LM (s11, n42) −1.0u in both pools. No more LM runs.
