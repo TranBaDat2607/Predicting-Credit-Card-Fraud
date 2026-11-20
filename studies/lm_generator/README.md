@@ -119,3 +119,21 @@ n42 (distilgpt2-natural; replica 127 min in `dangvudinh/s6e11-lm-rep-m42-n42`, f
   0-1 only (`log_screens.py`; no OOF arrays, as two folds cannot be blended).
 - Full run: folds 2-4 plus test predictions for all five fold models (K=4 orders per test row), two sessions
   (`work/lm_kernels/s6e11-lm-n42-f23`, `s6e11-lm-n42-f4t`), ~9.6 h each; state fetched from the f01 session's links.
+
+### Full 5-fold result (ledger 0103 member, 0104 stack; logs `work/logs/probe_n42_5fold.log`, `stack_0052_n42.log`)
+
+| fold | 0 | 1 | 2 | 3 | 4 |
+|---|---|---|---|---|---|
+| n42 AUC | 0.94901 | 0.95044 | 0.95495 | 0.94934 | 0.94517 |
+| vs megayak's public OOF | +50 ± 49u | −24 ± 50u | −114 ± 50u | −126 ± 52u | −121 ± 57u |
+| stack gain, 0052 recipe (fit on the other 4 folds) | +4.3 ± 2.3u | +1.6 ± 3.1u | +1.1 ± 2.3u | −2.1 ± 3.6u | +0.3 ± 3.6u |
+
+- 0104 = 0052 + n42 (`stack_plus.py`; `--check` reproduces 0052 to 5e-13): CV 0.952447, **+1.04u vs 0052, 4/5 folds,
+  paired SE 1.0u** (seed-noise SE 4.1u, P(better) 0.60). Decided inconclusive: folds 2-4, which played no part in
+  the promotion, give −0.2u. The screen's +4.2/+2.8u came mostly from choosing the best of three arms on folds 0-1.
+- Every eval curve still rises at epoch 8 (folds 2/3/4: .9553, .9484, .9434), so the recipe did not overfit. n42
+  is simply a weaker LM than megayak's public one (−115u on folds 2-4), and the stack already has four public LMs.
+- n43 (seed 43, fill task in the f4t session): fold 0 trained to epoch 7.86 of 8, state saved there. Its eval curve
+  (.9428 .9445 .9453 at epochs 2/4/6) runs *below* n42's on the same fold (.9440 .9456 .9471).
+- Lesson: a screen that picks the best of several arms on two folds overstates the winner. The promote rule should
+  require the full run's unseen folds to carry the gain, or price in the selection (a held-out fold for the decision).

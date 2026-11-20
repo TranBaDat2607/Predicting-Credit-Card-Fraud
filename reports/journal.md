@@ -223,3 +223,10 @@ spline-logistic member, then hill-climb blend.
 - Full run: folds 2-4 + test for all five fold models in two ~9.6 h sessions, state from the f01 session's links;
   the idle T4 of the second session starts seed n43 (fill task, resumable).
 - Live-log fix: the driver now echoes every eval/epoch/score line (medium's decline was invisible live).
+
+### 2026-11-20 — n42 full run: noise-level stack value (ledger 0103, 0104)
+- Folds 2-4 + test in two parallel 9.6 h sessions on two accounts (links handoff worked: 1.2 GB in 30 s). n42 5-fold
+  AUC 0.94974; every eval curve rises to epoch 8. Below megayak's public LM by ~115u on folds 2-4.
+- 0104 = 0052 + n42: +1.04u, 4/5, t 1.0; folds 2-4 (unseen at promotion) -0.2u. Inconclusive; baseline stays 0052.
+  The screen's +4.2/+2.8u was mostly selection among three arms on the same two folds.
+- n43 fill reached epoch 7.86 on fold 0, eval below n42's. Own generator LMs stay within noise of the stack (as 0016/0017).
