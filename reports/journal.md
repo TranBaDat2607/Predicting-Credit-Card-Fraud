@@ -154,3 +154,79 @@ spline-logistic member, then hill-climb blend.
   0.95198) -1.05e-04, wide_lm +1.0e-04 / wide_stack +0.9e-04 (both optimistic: leaky inputs). Test-vs-train disagreement
   with 0023 (1-rho ratio): wide_lm 3.4, 0034 3.7, 0007 1.1, 0035 0.6. Hedge study studies/finals_hedge. Candidate 0038 = 0023 + wide_lm, CV 0.95251.
   Public 0038 = 0.95309 (+6e-05 vs 0023's 0.95303, ~2.5 public SE): best public so far. Planned finals: 0023 + 0038.
+
+### 2026-11-18 — deep mining for a new signal (reports/deep_mining.md, studies/deep_mining/)
+- Goal: a genuinely new source worth >= +2e-4 nested over 0023, or a documented negative. Fast exact harness: the cached
+  0023 member matrix, refit with candidate columns (16 s, reproduces 0023 bit-for-bit).
+- All negative, all within +-5u (ledger 0039-0044, all discard). Row order: shuffled (no autocorrelation, batch
+  structure or id periodicity). Near-duplicates: none (0 rows equal on 23/24 cols). Class-specific memorization of
+  original rows +1.1u. Forensic row aggregates -4.2u. OOF kNN labels -1.9u. Hard segment No Auth x CVV 0/1: gated
+  stack -1.5u, in-segment residual booster 1-13 trees / 0u (within-cell AUC 0.91-0.93 everywhere: the segment is not
+  special). Original-only models +0.1u. Class-conditional Chow-Liu BN +0.0u (cheap alternative-generator probe failed,
+  so no GPU was requested).
+- Generator fingerprint: every categorical/bool/low-card marginal = original^(1/T) with T 0.68-0.73 (KL -> 0), and the
+  label marginal is untempered. GReaT-style target-first sampling at T = 0.7: the Bayes scorer is the tempered
+  class-conditional LLR, which the public target-first LMs already estimate. This explains why every other family
+  saturates.
+- LB gap: fixing the 10 lowest-ranked public positives = +655u (#1 is +657u over us). A naive group-testing prober gets
+  +170-230u public / 0u private in 161 probes. The 0.9543-0.9545 band = copies of two public notebooks that say they
+  steer on a model of the public board. Probing explains #1/#3 in size; #2 (+534u in 64 subs) is unexplained but
+  unpublished.
+- validation-auditor: harness CLEAN (C=0.03 does not shrink new columns, quadratic level 3 null, enough power, no leak).
+  Finals unchanged: 0023 + 0038. No submissions today. `decide 0023 baseline` restored the reference, so `ledger
+  baseline` now prints 0023.
+- 2026-11-18 follow-up (user: "stack all the partly informative parts anyway, private ranks on full precision?").
+  Pre-set joint combos, nested: 18 screen columns -4.9u (fake-private 240k subsets: -4.0u, P(gain>0) 0.24), 7 own
+  near-miss members -0.2u (P 0.55, a coin flip), all 25 -5.4u (P 0.27) -> 0045-0047 discard. Near-zero columns
+  together add fit noise. S6E10 anchor (that workspace's post-mortem): winner +81u over a 315-team crowd, from a
+  generative member the pools lacked; here ~+2-4e-4 equivalent. The S6E10 1st recipe (original-data replica ->
+  target-first fine-tune) is already in megayak's lm_member.py, i.e. in the public banks every stacker pools.
+
+### 2026-11-18 — stacking strategies (studies/stack_strategies/)
+- User: "try a better stack strategy instead of stacking every model; prove every step with numbers; no hard
+  threshold". Step 0: 0023's sklearn newton-cholesky stops ~1 objective unit short on the collinear members, and
+  the stop point depends on the BLAS thread count (fold 0: -2.5u with 6 threads vs 12). Every refit now uses exact
+  damped Newton, compared with `base` (0023 recipe, exact: -0.15u vs 0023).
+- 23 strategies x 2 pools (full; no wide stacks = clean), all nested (0048-0098). Clean pool: selection-aware pick
+  = -0.2u; nothing beats the recipe. Full pool: every gain = more weight on goodpjw2008 wide_lm (corr(beta, gain)
+  +0.75; a fixed mix beats each fitted wide-weighting strategy by 4-9u). wide_lm alone +14.4u 5/5 = its leaky OOF
+  again. Member contrasts are real signal: nonneg -30u, family-only -35u, two-level by family -21u (clean pool).
+- Only consistent small gain: C-bag (average of the fits at all 5 C) 0052 = +1.2u vs 0023 (4/5), clean +2.8u (4/5).
+  Kept as baseline under the no-threshold rule. Hedge with it: 0099 = +0.8u vs 0038 (4/5). Public: 0052 0.95297
+  (-6u vs 0023, public paired SE 5.9u), 0099 0.95308 (-1u vs 0038, SE 2.9u): noise, as fixed beforehand.
+- Correction: public paired SE for 0034/0038 vs 0023 is 8.3u/8.1u (kgkit --public-n 60000), not the 2.4e-05
+  written on 2026-11-17: 0034's -38u public is -4.6 SE (wide stacks carry real test signal), 0038's +6u is +0.7 SE.
+  The deep-mining "fake private" draws (240k of 700k without replacement) understated the SD by ~19% (finite
+  population); conclusions unchanged.
+
+### 2026-11-18 — generator LM screen on Kaggle T4 (studies/lm_generator/)
+- User: GPU time is not the limit (many accounts); runs must checkpoint and continue on another account when one
+  runs out; pick the best model. Choice: GPT-2 medium, compact format (same tokenizer as the generator, the largest
+  GPT-2 that fits a T4 at this batch). Arms on folds 0-1, seed 42: s42 small (control, megayak's seed), m42 medium,
+  n42 distilgpt2 natural text (GReaT's default). Rule fixed before results in the study README.
+- Pipeline (`third_party/megayak_lm/lm_member.py` patched, `kernels/lm_tf/make_kernel.py`, `src/lm_handoff.py`):
+  deadline stops save model + optimizer + scaler + RNG mid-epoch; resumed runs are bit-identical locally (three
+  interruptions; a capped two-GPU session continued from its output or from a handoff dataset).
+- Helper accounts have not joined the competition: their sessions read the CSVs from a private dataset
+  (`lm_handoff.py data`; user approved dangvudinh). Uploads from this network run 0.1-0.4 MB/s, so checkpoints
+  (medium: 1.4 GB weights, 4.3 GB with optimizer) move between accounts only from the user's home network.
+- Before the screen, own 11-14 T4 runs vs megayak (same code but fp16 + GradScaler instead of bf16): s11 -228u /
+  -161u (folds 0/1), s12 -153u (fold 0); goodpjw2008's seed 7 -97u / -91u. Yet s11 adds +2.1u to the 0052-recipe
+  stack on both folds. Medium measures 3.2x GPT-2 small per row on T4 (~16 h per fold incl. OOF).
+
+### 2026-11-19 — generator LM screen decided (studies/lm_generator/, ledger 0100-0102)
+- s42 (control) adds ~0 to the stack (-1.3u / +0.5u). m42 (medium) loses to s42 by ~10 SE on both folds and overfits
+  from epoch 4 (eval .944 -> .931): rejected. n42 (distilgpt2, natural text) beats s42 (+178u / +81u) and is the first
+  own LM with a positive stack gain on both folds (+4.2 +/- 2.4u, +2.8 +/- 4.2u): promoted by the pre-registered rule.
+  Its eval curve still rises at epoch 8.
+- Costs on T4: n42 6.7-7.1 h training + 75-80 min OOF scoring per fold; test scoring ~65 min per fold model (K=4).
+- Full run: folds 2-4 + test for all five fold models in two ~9.6 h sessions, state from the f01 session's links;
+  the idle T4 of the second session starts seed n43 (fill task, resumable).
+- Live-log fix: the driver now echoes every eval/epoch/score line (medium's decline was invisible live).
+
+### 2026-11-20 — n42 full run: noise-level stack value (ledger 0103, 0104)
+- Folds 2-4 + test in two parallel 9.6 h sessions on two accounts (links handoff worked: 1.2 GB in 30 s). n42 5-fold
+  AUC 0.94974; every eval curve rises to epoch 8. Below megayak's public LM by ~115u on folds 2-4.
+- 0104 = 0052 + n42: +1.04u, 4/5, t 1.0; folds 2-4 (unseen at promotion) -0.2u. Inconclusive; baseline stays 0052.
+  The screen's +4.2/+2.8u was mostly selection among three arms on the same two folds.
+- n43 fill reached epoch 7.86 on fold 0, eval below n42's. Own generator LMs stay within noise of the stack (as 0016/0017).

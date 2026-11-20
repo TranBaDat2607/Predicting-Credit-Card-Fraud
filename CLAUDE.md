@@ -75,16 +75,27 @@ most subagents. Only what the tools can't tell you goes here: the baseline, CV, 
 `python -m kgkit status` and the ledger. The dated narrative (what was tried, day by day) goes in `reports/journal.md`,
 which loads only when opened; results go in `python -m kgkit ledger decide` and `python -m kgkit backlog set --result`.
 
-- Plan: endgame. Reference stack = **0023** (nested logistic stack on logit ranks, src/stack.py; CV 0.95240, public
-  0.95303). Only a new information source moves it; members trained on the same raw features land within ROPE (2e-4).
+- Plan: endgame, design frozen. Reference = **0052** (C-bag: equal average of the 0023 logistic fits at all 5 C, exact
+  solver; CV 0.95244, +1.2u vs 0023 4/5, kept under the user's no-hard-threshold rule; public 0.95297 = noise vs 0.95303).
+  Deep mining found no new signal (0039-0047). Stacking strategies (studies/stack_strategies, 0048-0099): 23 recipes x 2
+  pools; clean-pool selection-aware gain -0.2u. Every full-pool "gain" is more weight on goodpjw2008 wide_lm, whose OOF is
+  leaky: CV can't certify it and public can't either (paired SE vs 0023 16u). Generator = GReaT target-first T=0.7.
 - Closed directions (all within noise of the stack): own target-first LM 0016/0017, AO-ARM 0018/0019, masking/recon
-  0010-0015, MLP 0012, GLM-boost 0008/0009, BPE keys 0026/0027, RealMLP (studies/realmlp_value), TabPFN-3.5 context
-  (studies/tabpfn_context), RTD transformer 0030-0033, level-3 stacking 0035, stacker C/AUC-refine 0028/0029.
-- Planned finals: **0023 + 0038** (0038 = 50/50 logit-rank average of 0023 and goodpjw2008 wide_lm; CV 0.95251,
-  public 0.95309). Pick by nested CV, not public (studies/finals_hedge).
+  0010-0015, MLP 0012, GLM-boost 0008/0009, BPE keys 0026/0027, RealMLP, TabPFN-3.5 context, RTD 0030-0033, level-3 0035,
+  C/AUC-refine 0028/0029, deep mining 0039-0047, stacking strategies 0048-0099.
+- Generator LM screens done (studies/lm_generator, 0100-0104): medium overfits, small adds ~0; distilgpt2 natural text
+  (n42) promoted on folds 0-1 but the full 5-fold stack 0104 = 0052 + n42 is +1.0u (4/5, t 1.0) and -0.2u on the
+  unseen folds 2-4: inconclusive, baseline stays 0052. n43 fold 0 state saved at epoch 7.86 in datne11/s6e11-lm-n42-f4t.
+  Cross-account handoff: `lm_handoff.py links <owner>/<kernel>` as the owner, then `make_kernel.py --links` (kernels
+  with links live in work/lm_kernels, not in git); pull a private kernel's outputs only as its owner account.
+- Planned finals: **0052 + 0099** (0099 = 50/50 logit-rank average of 0052 and wide_lm, CV 0.95253, public 0.95308).
+  Fallback 0023 + 0038: within noise of them. Pick by nested CV, not public; select on the website (auto-pick = best public).
 - Standing gotchas:
-  - `ledger baseline` prints 0026 (last keep); the competition reference is 0023: pass `--parent 0023` explicitly.
+  - sklearn newton-cholesky stops short on the collinear members and its stop depends on the BLAS thread count (+-2.5u per
+    fold): refit stacks with the exact Newton solver (`newton` in studies/stack_strategies/stack_strategies.py).
+  - Public paired SE for close stack pairs is 3-16u (`ledger compare --public-n 60000`), not the 2.4u once noted.
   - Check every public member's split before pooling (sameershaikh27 10-fold, alexchilton scored-fold early stop).
-  - `kaggle competitions submit` hangs at 0% (broken IPv6 to googleapis): force urllib3 to IPv4.
-  - Foreground Bash > ~6 min gets SIGTERM: background long runs; one CPU-heavy job at a time (12 threads).
+  - Submit with `python src/submit_ipv4.py subs/<id>.csv "<msg>"` (IPv6 to googleapis is broken); `--poll <ref>` for scores.
+  - `kaggle kernels logs` is empty while a GPU session runs: mirror it with `src/kaggle_logstream.py <owner/kernel>`.
+  - Foreground Bash > ~6 min gets SIGTERM: background long runs; one CPU-heavy job at a time (12 threads, 15 GB RAM).
   - Competition data is in git history (src/train_rtd.py, studies/tabpfn_context/meta_320k.json): fix before public.
