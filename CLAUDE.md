@@ -75,34 +75,24 @@ most subagents. Only what the tools can't tell you goes here: the baseline, CV, 
 `python -m kgkit status` and the ledger. The dated narrative (what was tried, day by day) goes in `reports/journal.md`,
 which loads only when opened; results go in `python -m kgkit ledger decide` and `python -m kgkit backlog set --result`.
 
-- Plan: endgame. Reference = **0109** = 0052's C-bag recipe (exact-Newton logistic fits at 5 C over 0023's pool) + 3
-  public PyTabKit NN members 0106-0108 (megayak RealMLP 8 seeds, yekenot RealMLP, yekenot TabM): CV 0.95251, +7.2u vs
-  0052 5/5 (t 3.5), config chosen on the other folds +5.6u, +8.4u without the wide stacks; public 0.95309
-  (studies/public_members_scout). Every full-pool stack-recipe "gain" (studies/stack_strategies, 0048-0099) was more
-  weight on goodpjw2008 wide_lm, whose OOF is leaky: CV can't certify it, public can't either. Generator = GReaT
-  target-first T=0.7.
-- Closed directions (within noise of the stack): own target-first LM 0016/0017, AO-ARM 0018/0019, masking/recon
-  0010-0015, MLP 0012, GLM-boost 0008/0009, BPE keys 0026/0027, own RealMLP, TabPFN-3.5 context, RTD 0030-0033, level-3
-  0035, C/AUC-refine 0028/0029, deep mining 0039-0047, stacking strategies 0048-0099, zero-fraud-zone floor (-30u
-  honest), public GBDT/GLM banks (weni, busyaprime), digit CNN, residual booster on 0109 (-4u), own 8-seed TabM 0111
-  (+0.2u on 0109; seed 0 alone +1.0u = the top of 8 draws, 0113).
-- Saturated families, so no GPU runs: LMs (studies/lm_coverage: a 5th + 6th LM -1.0u; n43 abandoned) and the PyTabKit NNs
-  (1 member +6.1u, 3 +7.2u, 6 +7.15u; studies/tabm_seeds). Cross-account LM handoff: `lm_handoff.py links
-  <owner>/<kernel>` as the owner, then `make_kernel.py --links` (work/lm_kernels, not in git); pull a private kernel's
-  outputs only as its owner.
-- Planned finals: **0109 + 0110** (0110 = 50/50 logit-rank of 0109 and wide_lm, CV 0.95257, +4.2u vs 0099 5/5, public
-  0.95316). Fallback 0052 + 0099. Pick by nested CV, not public; select on the website (auto-pick = best public).
-  0114 = 0109 with our own TabM 0111 in place of 0108 (+0.3u): equivalent, not needed. The gap check cleared 0108
-  (0115/0116, studies/tabm_seeds).
+- Plan: endgame, finals fixed. Reference = **0109** = 0052's C-bag recipe (exact-Newton logistic fits at 5 C over 0023's
+  pool) + public PyTabKit NN members 0106-0108: CV 0.95251, +7.2u vs 0052 5/5, public 0.95309
+  (studies/public_members_scout). Full-pool stack-recipe "gains" (0048-0099) were weight on the leaky wide_lm.
+- Planned finals: **0109 + 0110** (0110 = 50/50 logit-rank of 0109 and wide_lm, CV 0.95257, public 0.95316). Fallback
+  0052 + 0099. Pick by nested CV, not public; select on the website (auto-pick = best public).
+- Every backlog idea is closed. Within noise of the stack: own LMs, AO-ARM, masking/recon, MLP, GLM-boost, BPE keys,
+  TabPFN context, RTD, level-3, C/AUC-refine, deep mining, stacking strategies 0048-0099, zero-fraud floor, public
+  GBDT/GLM banks, digit CNN, residual booster, own TabM 0111; endgame six (studies/endgame_six, 0117-0132): 90% rows
+  and multi-split (+30-60u single, +0.4-1.8u on 0109; 0132 public 0.95301), pseudo-label student, TabICL, distillation,
+  class-conditional flow (PoC fails). LM and PyTabKit NN families saturated (studies/lm_coverage, studies/tabm_seeds).
 - Standing gotchas:
-  - sklearn newton-cholesky stops short on the collinear members and its stop depends on the BLAS thread count (+-2.5u per
-    fold): refit stacks with the exact Newton solver (`newton` in studies/stack_strategies/stack_strategies.py).
-  - Public paired SE for close stack pairs is 3-16u (`ledger compare --public-n 60000`), not the 2.4u once noted.
-  - Check every public member's split and stop rule before pooling (sameershaikh27 10-fold, alexchilton scored-fold
-    early stop; pytabkit without `stop_epoch` restores the best epoch on the scored fold: read its log). Refit test
-    (studies/tabm_seeds): pytabkit TabM at 1 epoch and RealMLP with `stop_epoch` ignore the validation labels; an
-    unseen validation category only re-draws the init. All 3 NN members of 0109 are fixed-epoch models.
-  - Submit with `python src/submit_ipv4.py subs/<id>.csv "<msg>"` (IPv6 to googleapis is broken); `--poll <ref>` for scores.
-  - `kaggle kernels logs` is empty while a GPU session runs: mirror it with `src/kaggle_logstream.py <owner/kernel>`.
-  - Foreground Bash > ~6 min gets SIGTERM: background long runs; one CPU-heavy job at a time (12 threads, 15 GB RAM).
+  - Anything fitted on the stack's OOF values inside a fold (a student, a model on OOF neighbours) leaks through the 5
+    pool members built on other splits (wide stacks, sadam v6 xgb/lgb, slimypunk TabPFN; fold signature F <= 5): the
+    0109 student beat its teacher by +136u. Use a teacher of our-split members only (studies/endgame_six/clean_teacher.py).
+  - Exact Newton for stack refits (sklearn newton-cholesky stops short, BLAS-thread dependent). Public paired SE for
+    close stack pairs 3-16u (`ledger compare --public-n 60000`).
+  - Check a public member's split and stop rule before pooling (pytabkit without `stop_epoch` picks its epoch on the
+    scored fold); 0026-style GBDTs stopped on the scored fold (+28u): use `train_gbdt.py --es-inner 0.1`.
+  - Submit with `python src/submit_ipv4.py` (IPv6 broken); mirror GPU logs with `src/kaggle_logstream.py`.
+  - Foreground Bash > ~6 min gets SIGTERM; keep local threads <= 12 (two 8-thread torch jobs stall ~6x).
   - Competition data is in git history (src/train_rtd.py, studies/tabpfn_context/meta_320k.json): fix before public.

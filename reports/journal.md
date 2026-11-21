@@ -294,3 +294,23 @@ spline-logistic member, then hill-climb blend.
 - Decision: finals unchanged (0109 + 0110). 0114 is an equivalent alternative and not needed. The PyTabKit NN family
   is closed.
 
+
+### 2026-11-21 — Endgame six: the six open backlog ideas against 0109 (studies/endgame_six, ledger 0117-0132)
+
+- Rules fixed first: a fold-0 proof of concept for anything over 2 h, gate = stack gain on 0109 > 0 with z >= 1.
+- Honest own GBDT: 0026's scored-fold early stop had inflated it by ~28u. 0117 stops on an inner 10% slice instead.
+- #34 (train on 90%) and #23 (multi-split averaging), GBDT and RealMLP (Kaggle, 2.1 GPU-h):
+  - single models gain +30 to +60u;
+  - added to 0109 they give +0.4 to +1.5u, all under 1 SE, seed-7 outer CV the same;
+  - the four together (0132) give +1.82u (t 1.14). Public 0.95301 vs 0109's 0.95309: noise (paired SE ~7.5u).
+  Inconclusive.
+- #33 pseudo-label student: +0.85u on fold 0, -0.23u vs its plain control. PoC fail.
+- #35 TabICL (60k / 150k context): fold-0 AUC 0.943, -0.49u / -0.10u. PoC fail.
+- #37 class-conditional NSF flow: AUC 0.875, -1.77u. PoC fail.
+- #36 distillation: the pre-registered student of 0109's margin, cross-fitted inside fold 0, beat its own teacher by
+  +136u and faked +83u in the stack screen (z +9.3).
+  - Cause: 5 pool members built on other splits (the two wide stacks, sadam v6 xgb/lgb, slimypunk TabPFN). Their
+    model for a fold-0 row trained on other fold-0 rows, so the student carried those labels across halves.
+  - The same student of a teacher without them is 47.5u below its teacher and adds +0.03u: PoC fail.
+  - Rule: anything fitted on the stack's OOF values needs a teacher built only from our-split members.
+- Finals unchanged (0109 + 0110). Every open idea of the backlog is now closed.
