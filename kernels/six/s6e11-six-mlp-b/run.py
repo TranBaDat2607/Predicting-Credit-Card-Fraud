@@ -1,0 +1,218 @@
+# >>> kaggle-grandmaster hardware monitor: [kgmon] lines for /kaggle-monitor (`# kgmon: off` opts out) >>>
+"""Live resource readings for a Kaggle notebook or script that kgkit did not build.
+
+Paste this as the first cell (or the top of the script). Every KG_MONITOR_S seconds (default 30) it prints one
+`[kgmon] {...}` line to the session log: CPU, RAM, disk and each GPU of the session, what the code says it is
+doing, and when its clock started (t0, Unix seconds: the pane counts the time to the session limit from it). The kaggle-monitor pane in Claude Code follows a running kernel's log (`kaggle kernels logs -f`) and
+draws the latest line; Kaggle's API reports no session resources of its own. Kernels built by `kgkit gpu build`
+print these lines already; `kgkit gpu push <folder>`, and the plugin's hook when Claude Code runs
+`kaggle kernels push`, add this block to the kernel's .py or .ipynb itself, between kaggle-grandmaster markers (kept
+up to date on later pushes). A code file that mentions kgmon anywhere else is left alone, so a `# kgmon: off`
+comment keeps it out.
+
+It also checks the machine (#113): Kaggle sometimes starts a 2x T4 push on a machine with one GPU, or none. When
+nvidia-smi lists fewer GPUs than KGMON_EXPECT_GPUS (filled in by kgkit from the pushed machine shape), it prints the
+reading and a KG_BAD_MACHINE line and stops the session, before it spends the quota; pushing again usually gets a
+healthy machine. KGMON_EXPECT_GPUS = 0, or the environment variable KG_EXPECT_GPUS=0, turns the check off.
+
+Say what the code is doing, and the pane shows it beside the readings:
+
+    kgmon_doing("fold 2: epoch 3/10")
+
+Standard library only. Prints ASCII only. Only batch runs (Save Version / `kaggle kernels push`) have a log the
+API can stream; an interactive editor session has none.
+"""
+
+# Private names, so code that later rebinds `time`, `json` or `os` (from time import time) does not break it.
+import json as _kgmon_json
+import os as _kgmon_os
+import shutil as _kgmon_shutil
+import subprocess as _kgmon_subprocess
+import sys as _kgmon_sys
+import threading as _kgmon_threading
+import time as _kgmon_time
+
+KGMON_T0 = _kgmon_time.time()
+# The GPUs the pushed machine shape promises (2 for NvidiaTeslaT4, 1 for NvidiaTeslaP100); None or 0: no check.
+KGMON_EXPECT_GPUS = 2
+_KGMON_DOING = []
+_KGMON_STOP = _kgmon_threading.Event()
+
+
+def kgmon_doing(text=None):
+    """What the code is doing now, shown in the pane; None clears it."""
+    _KGMON_DOING[:] = [] if text is None else [str(text).encode("ascii", "replace").decode("ascii")[:120]]
+
+
+def _kgmon_read(path):
+    try:
+        with open(path, encoding="ascii", errors="replace") as f:
+            return f.read().strip()
+    except OSError:
+        return None
+
+
+def _kgmon_cpu_us():
+    stat = _kgmon_read("/sys/fs/cgroup/cpu.stat")
+    if stat:
+        for line in stat.splitlines():
+            if line.startswith("usage_usec "):
+                return int(line.split()[1])
+    v1 = _kgmon_read("/sys/fs/cgroup/cpuacct/cpuacct.usage") or _kgmon_read("/sys/fs/cgroup/cpu,cpuacct/cpuacct.usage")
+    return int(v1) // 1000 if v1 and v1.isdigit() else None
+
+
+def _kgmon_cores():
+    quota = (_kgmon_read("/sys/fs/cgroup/cpu.max") or "").split()
+    if len(quota) == 2 and quota[0].isdigit() and int(quota[1] or 0) > 0:
+        return max(1.0, int(quota[0]) / int(quota[1]))
+    try:
+        return float(len(_kgmon_os.sched_getaffinity(0)))
+    except (AttributeError, OSError):
+        return float(_kgmon_os.cpu_count() or 1)
+
+
+def _kgmon_ram_mb():
+    used = _kgmon_read("/sys/fs/cgroup/memory.current") or _kgmon_read("/sys/fs/cgroup/memory/memory.usage_in_bytes")
+    limit = _kgmon_read("/sys/fs/cgroup/memory.max") or _kgmon_read("/sys/fs/cgroup/memory/memory.limit_in_bytes")
+    mem = {}
+    for line in (_kgmon_read("/proc/meminfo") or "").splitlines():
+        k, _, v = line.partition(":")
+        if v.split():
+            mem[k] = int(v.split()[0]) * 1024
+    host = mem.get("MemTotal")
+    if used and used.isdigit() and limit and limit.isdigit() and (host is None or int(limit) < host):
+        return [int(used) // 2 ** 20, int(limit) // 2 ** 20]
+    if host and "MemAvailable" in mem:
+        return [(host - mem["MemAvailable"]) // 2 ** 20, host // 2 ** 20]
+    return None
+
+
+def _kgmon_disk_mb(path):
+    try:
+        du = _kgmon_shutil.disk_usage(path)
+        return [du.used // 2 ** 20, du.total // 2 ** 20]
+    except OSError:
+        return None
+
+
+def _kgmon_want():
+    """The GPUs this session should have: KG_EXPECT_GPUS, else KGMON_EXPECT_GPUS; None when unknown or 0."""
+    raw = _kgmon_os.environ.get("KG_EXPECT_GPUS")
+    try:
+        want = int(raw) if raw not in (None, "") else int(KGMON_EXPECT_GPUS or 0)
+    except ValueError:
+        return None
+    return want or None
+
+
+def _kgmon_gpus():
+    fake = _kgmon_os.environ.get("KG_FAKE_GPUS")  # tests: this many GPUs, without nvidia-smi
+    if fake is not None:
+        return [[i, 0, 0, 0, "fake-gpu"] for i in range(int(fake))]
+    try:
+        out = _kgmon_subprocess.run(["nvidia-smi", "--query-gpu=index,utilization.gpu,memory.used,memory.total,name",
+                              "--format=csv,noheader,nounits"], capture_output=True, text=True, timeout=20).stdout
+    except (OSError, _kgmon_subprocess.SubprocessError):
+        return None
+    rows = []
+    for line in out.splitlines():
+        p = [x.strip() for x in line.split(",")]
+        if len(p) >= 5 and p[0].isdigit():
+            try:
+                rows.append([int(p[0]), int(float(p[1])), int(float(p[2])), int(float(p[3])),
+                             p[4].encode("ascii", "replace").decode("ascii")])
+            except ValueError:
+                continue
+    return rows
+
+
+def _kgmon_snapshot(prev):
+    now, cpu_us = _kgmon_time.time(), _kgmon_cpu_us()
+    snap = {"v": 1, "t": int(now - KGMON_T0), "t0": int(KGMON_T0), "cores": round(_kgmon_cores(), 1)}
+    if cpu_us is not None and prev and prev[1] is not None and now > prev[0]:
+        snap["cpu"] = round(100.0 * (cpu_us - prev[1]) / 1e6 / (now - prev[0]) / snap["cores"], 1)
+    ram = _kgmon_ram_mb()
+    if ram:
+        snap["ram"] = ram
+    disk = _kgmon_disk_mb(_kgmon_os.environ.get("KAGGLE_WORKING", "/kaggle/working"))
+    if disk:
+        snap["disk"] = disk
+    tmp = _kgmon_disk_mb("/tmp")
+    if tmp:
+        snap["tmp"] = tmp
+    gpus = _kgmon_gpus()
+    if gpus is not None:
+        snap["gpus"] = gpus
+    want = _kgmon_want()
+    if want:
+        snap["want"] = want
+    if _KGMON_DOING:
+        snap["doing"] = list(_KGMON_DOING)
+    return snap, (now, cpu_us)
+
+
+def _kgmon_print(snap):
+    _kgmon_sys.stdout.write("[kgmon] " + _kgmon_json.dumps(snap, separators=(",", ":")) + "\n")
+    _kgmon_sys.stdout.flush()
+
+
+class KgmonBadMachine(RuntimeError):
+    """The session's machine has fewer GPUs than its shape promises."""
+
+
+def kgmon_check():
+    """Stops the session when nvidia-smi lists fewer GPUs than it should have (`_kgmon_want`), after printing the
+    reading and a KG_BAD_MACHINE line: `kgkit gpu wait` and the pane read both. An exception, not sys.exit, so a
+    notebook stops at this cell too."""
+    want = _kgmon_want()
+    if not want:
+        return
+    snap, _ = _kgmon_snapshot(None)
+    found = len(snap.get("gpus") or [])
+    if found >= want:
+        return
+    _kgmon_print(snap)
+    msg = ("KG_BAD_MACHINE: this machine shape promises %d GPUs, nvidia-smi lists %d. Kaggle sometimes starts a "
+           "session on a machine with fewer GPUs than its shape; stopping now, before it spends the quota. Push it "
+           "again (`kgkit gpu repush <kernel> --yes` deletes the kernel and pushes it again: ask the user first), or "
+           "set KGMON_EXPECT_GPUS = 0 to run on this machine anyway." % (want, found))
+    _kgmon_sys.stdout.write(msg + "\n")
+    _kgmon_sys.stdout.flush()
+    raise KgmonBadMachine(msg)
+
+
+def start_kgmon(interval=None):
+    """Prints a reading now, then every `interval` seconds from a background thread; 0 turns it off."""
+    interval = float(_kgmon_os.environ.get("KG_MONITOR_S", "30") if interval is None else interval)
+    if interval <= 0:
+        return None
+    snap, prev = _kgmon_snapshot(None)
+    _kgmon_print(snap)
+
+    def loop(prev=prev):
+        while not _KGMON_STOP.wait(interval):
+            try:
+                snap, prev = _kgmon_snapshot(prev)
+                _kgmon_print(snap)
+            except Exception:  # a reading must never stop the code it reports on
+                pass
+
+    t = _kgmon_threading.Thread(target=loop, name="kgmon", daemon=True)
+    t.start()
+    return t
+
+
+if __name__ == "__main__":  # not again in worker processes that re-import the script (spawn)
+    kgmon_check()
+    start_kgmon()
+# <<< kaggle-grandmaster hardware monitor <<<
+
+# Generated by kernels/six/make_kernel.py from mlp_jobs.py (s6e11 endgame six). Do not edit.
+import base64, os, subprocess, sys
+os.makedirs("/kaggle/working/code", exist_ok=True)
+P = "/kaggle/working/code/mlp_jobs.py"
+with open(P, "w", encoding="utf-8") as f:
+    f.write(base64.b64decode("IiIiRW5kZ2FtZSBzaXggKHM2ZTExLCAyMDI2LTExLTIxKTogb3duIHB5dGFia2l0IFJlYWxNTFAgcnVucyBvbiAyeCBUNCBmb3IgYmFja2xvZyAjMzQgKHRyYWluIG9uIDkwJSksICMyMyAobXVsdGktc3BsaXQKYmFnZ2luZyksICMzMyAoc29mdCBwc2V1ZG8tbGFiZWwgc3R1ZGVudCkgYW5kICMzNiAoZGlzdGlsbGF0aW9uIHN0dWRlbnQpLiBTdHVkeTogc3R1ZGllcy9lbmRnYW1lX3NpeC9SRUFETUUubWQuCgpSZWNpcGU6IG1lZ2F5YWsvczZlMTEtcmVhbG1scC1tZW1iZXIgcnVuX21scC5weSAobGVkZ2VyIDAxMDYpOiBweXRhYmtpdCAxLjguMCBSZWFsTUxQX1REX0NsYXNzaWZpZXIsIG5fZW5zIDgsCjIgZXBvY2hzLCB0aGUgbW9kZWwgYWZ0ZXIgdGhlIGxhc3QgZXBvY2ggKHN0b3BfZXBvY2g9Miwgbm8gZWFybHkgc3RvcHBpbmcpLCB0aGUgc2FtZSBpbnB1dHMgKHJhdyBjb2x1bW5zLCBpbnRlZ2VyIHBhcnRzCmFuZCBjZW50cyBhcyBjYXRlZ29yaWVzLCBxdWFudGlsZSBiaW5zLCB0d28gY2F0ZWdvcnkgY3Jvc3NlcywgdGFyZ2V0IGVuY29kaW5nIG9mIHRoZSBjcm9zc2VzIGFuZCBvZgpob3Vyc19zaW5jZV9sYXN0X3R4biBmaXR0ZWQgaW5zaWRlIHRoZSB0cmFpbmluZyByb3dzKS4gV2hhdCBkaWZmZXJzLCBmb3IgaG9uZXN0eToKLSBweXRhYmtpdCdzIHJlcXVpcmVkIHZhbGlkYXRpb24gc2V0ID0gTl9WQUwgcm93cyBvZiB0aGUgdHJhaW5pbmcgcGFydCwgcm93cyBpdCBhbHNvIHRyYWlucyBvbiAobWVnYXlhayBwYXNzZWQgdGhlCiAgc2NvcmVkIGZvbGQ7IHdpdGggYSBmaXhlZCBsYXN0IGVwb2NoIGl0IGNob3NlIG5vdGhpbmcsIGJ1dCBpdHMgY2F0ZWdvcnkgZW5jb2RlciBzYXcgdGhlIHNjb3JlZCByb3dzKS4KLSBTZWVkcyAwLTcuCkpvYnMgKC0tcGxhbik6Ci0gZjU6IG91ciBmcm96ZW4gZm9sZHMgKFN0cmF0aWZpZWRLRm9sZCg1LCBzaHVmZmxlLCA0MiksIHNoYTI1Ni1jaGVja2VkKTogdHJhaW4gb24gNCBmb2xkcywgc2NvcmUgdGhlIDV0aCArIHRlc3QuCi0gaDEwOiBlYWNoIGZyb3plbiBmb2xkIGluIHR3byBzdHJhdGlmaWVkIGhhbHZlcyAoU3RyYXRpZmllZEtGb2xkKDIsIHNodWZmbGUsIDEwMCArIGspLCBhcyBzcmMvdHJhaW5fZ2JkdC5weQogIC0tc2NoZW1lIDEwaW41KTogYSBoYWxmIGlzIHNjb3JlZCBieSBhIG1vZGVsIHRyYWluZWQgb24gZXZlcnkgb3RoZXIgcm93ICg5MCUpLgotIHM3IC8gczExIC8gczEzOiBTdHJhdGlmaWVkS0ZvbGQoNSwgc2h1ZmZsZSwgc2VlZCkgb24gdGhlIHRhcmdldC4KLSBwbCAocGxhbiBCKTogZm9sZCBrLCB0cmFpbmluZyByb3dzID0gNCBmb2xkcyAodHJ1ZSBsYWJlbHMpICsgdGhlIHRlc3Qgcm93cyBvdXRzaWRlIHRlc3QgcGFydCBrIHdpdGggbGFiZWxzIGRyYXduCiAgZnJvbSB0aGUgZm9sZC1zYWZlIHRlYWNoZXIgb2YgZm9sZCBrICh0ZWFjaGVyX3Rlc3RfZm9sZHMubnB5OiBwcm9iYWJpbGl0aWVzIG9mIG1vZGVscyB0aGF0IG5ldmVyIHNhdyBmb2xkIGspOwogIHNjb3JlcyBmb2xkIGsgKyB0ZXN0IHBhcnQgayAodGVzdCBwYXJ0czogS0ZvbGQoNSwgc2h1ZmZsZSwgNDIpIG9uIHRoZSB0ZXN0IHJvd3MpLgotIHJlZyAocGxhbiBCKTogZGlzdGlsbGF0aW9uIHN0dWRlbnQsIG5vIGxhYmVscyBhbnl3aGVyZTogUmVhbE1MUF9URF9SZWdyZXNzb3Igb24gMDEwOSdzIG1hcmdpbiAoei1zY29yZWQpLCB0cmFpbmVkIG9uCiAgb25lIGhhbGYgb2YgYSBibG9jayBhbmQgc2NvcmluZyB0aGUgb3RoZXIgaGFsZiAoYmxvY2tzOiBmb2xkIDAgaGFsdmVzIGZvciB0aGUgcHJvb2Ygb2YgY29uY2VwdCkuCi0gcGxhbiBDOiB0aGUgcGwgc3R1ZGVudCBvbiBldmVyeSBmb2xkLCBzZWVkcyAwLTcgKHRoZSBmdWxsIHJ1biBvZiAjMzMsIG9ubHkgYWZ0ZXIgaXRzIGZvbGQtMCBnYXRlIHBhc3NlcykuCgogICAgcHl0aG9uIG1scF9qb2JzLnB5IC0tcGxhbiBBICAgICAgICAjIG9uIEthZ2dsZTogcnVuLnB5IChrZXJuZWxzL3NpeC9tYWtlX2tlcm5lbC5weSkgdW5wYWNrcyB0aGlzIGZpbGUgYW5kIHJ1bnMgaXQKICAgIEtHX0RBVEE9ZGF0YSBLR19PVVQ9d29yay9zaXhfc21va2Ugd29yay92ZW52LXB0ay9iaW4vcHl0aG9uIC1JIGtlcm5lbHMvc2l4L21scF9qb2JzLnB5IC0tcGxhbiBBIC0tc21va2UKCldyaXRlcyBLR19PVVQvcHJlZHMvPHRhZz4ubnB6OiBpZHggKHNjb3JlZCB0cmFpbiByb3dzKSwgb29mICh0aGVpciBwcmVkaWN0aW9ucyksIHRlc3QgKGFsbCB0ZXN0IHJvd3MsIG9yIHRlc3QgcGFydCBrCmZvciBwbCksIHRpZHggKHRlc3Qgcm93cyBzY29yZWQsIHBsIG9ubHkpLCBhdWMsIHNlY3M7IEtHX09VVC9zdW1tYXJ5Lmpzb24uCiIiIgppbXBvcnQgZ2xvYiwgaGFzaGxpYiwgaW8sIGpzb24sIG9zLCBzdWJwcm9jZXNzLCBzeXMsIHRpbWUsIHRyYWNlYmFjawpmcm9tIGNvbnRleHRsaWIgaW1wb3J0IHJlZGlyZWN0X3N0ZG91dAoKTkYgPSA1CkZPTERfU0hBID0gIjYxMzNiZWM2ODIyNWNiMDg2MGJjNTZjMTY0MDA1MjgzNDE3YjY5Zjg4YjY3MjNlNTEzOGNkMmY4MjFhZjFiMDQiICAgIyBkYXRhL2ZvbGRzLmNzdiBmb2xkIGNvbHVtbiwgaW50OApTTU9LRSA9ICItLXNtb2tlIiBpbiBzeXMuYXJndgpQTEFOID0gc3lzLmFyZ3Zbc3lzLmFyZ3YuaW5kZXgoIi0tcGxhbiIpICsgMV0gaWYgIi0tcGxhbiIgaW4gc3lzLmFyZ3YgZWxzZSAiQSIKT1VUID0gb3MuZW52aXJvbi5nZXQoIktHX09VVCIsICIva2FnZ2xlL3dvcmtpbmciKQpOX1ZBTCA9IDEwMjQgaWYgU01PS0UgZWxzZSA4MTkyClAgPSBkaWN0KHZlcmJvc2l0eT0wLCB2YWxfbWV0cmljX25hbWU9IjEtYXVjX292ciIsIG5fZW5zPTgsIG5fZXBvY2hzPTIsIHN0b3BfZXBvY2g9MiwgYmF0Y2hfc2l6ZT0yODgsCiAgICAgICAgIHVzZV9lYXJseV9zdG9wcGluZz1GYWxzZSwgbHI9MC4wNTMsIHdkPTAuMDE4LCBzcV9tb209MC45ODgsIGxyX3NjaGVkPSJmbGF0X2FubmVhbCIsIHdkX3NjaGVkPSJjb3NfbG9nXzE1IiwKICAgICAgICAgZmlyc3RfbGF5ZXJfbHJfZmFjdG9yPTAuMjUsIGVtYmVkZGluZ19zaXplPTUsIG1heF9vbmVfaG90X2NhdF9zaXplPTE2LCBoaWRkZW5fc2l6ZXM9WzUxMiwgMjU2LCAxMjhdLAogICAgICAgICBhY3Q9InNpbHUiLCBwX2Ryb3A9MC4wNSwgcF9kcm9wX3NjaGVkPSJwb3c1IiwgcGxyX2hpZGRlbl8xPTE2LCBwbHJfaGlkZGVuXzI9OCwgcGxyX2FjdF9uYW1lPSJnZWx1IiwKICAgICAgICAgcGxyX2xyX2ZhY3Rvcj0wLjExNTEsIHBscl9zaWdtYT0wLjc1LCBsc19lcHM9MC4wMSwgbHNfZXBzX3NjaGVkPSJzcXJ0X2NvcyIsIGFkZF9mcm9udF9zY2FsZT1GYWxzZSwKICAgICAgICAgYmlhc19pbml0X21vZGU9Im5lZy11bmlmb3JtLWR5bmFtaWMtMiIsCiAgICAgICAgIHRmbXM9WyJvbmVfaG90IiwgIm1lZGlhbl9jZW50ZXIiLCAicm9idXN0X3NjYWxlIiwgInNtb290aF9jbGlwIiwgImVtYmVkZGluZyIsICJsMl9ub3JtYWxpemUiXSkKIyBkaXN0aWxsYXRpb24gc3R1ZGVudDogdGhlIHNhbWUgbmV0IGFzIGEgcmVncmVzc29yIG9uIHRoZSB0ZWFjaGVyIG1hcmdpbjsgbW9yZSBlcG9jaHMgZm9yIGEgNzBrLXJvdyBibG9jawpQX1JFRyA9IHsqKntrOiB2IGZvciBrLCB2IGluIFAuaXRlbXMoKSBpZiBrIG5vdCBpbiAoInZhbF9tZXRyaWNfbmFtZSIsICJsc19lcHMiLCAibHNfZXBzX3NjaGVkIil9LAogICAgICAgICAibl9lcG9jaHMiOiA4LCAic3RvcF9lcG9jaCI6IDgsICJ2YWxfbWV0cmljX25hbWUiOiAicm1zZSJ9CgoKZGVmIHBsYW5fam9icygpOgogICAgaWYgUExBTiA9PSAiQSI6CiAgICAgICAgam9icyA9IFtkaWN0KHNjaGVtZT0iZjUiLCBzZWVkPXMsIHBhcnQ9aykgZm9yIHMgaW4gcmFuZ2UoOCkgZm9yIGsgaW4gcmFuZ2UoTkYpXQogICAgICAgIGpvYnMgKz0gW2RpY3Qoc2NoZW1lPSJoMTAiLCBzZWVkPXMsIHBhcnQ9ayAqIDIgKyBoKSBmb3IgcyBpbiByYW5nZSg4KSBmb3IgayBpbiByYW5nZShORikgZm9yIGggaW4gcmFuZ2UoMildCiAgICAgICAgam9icyArPSBbZGljdChzY2hlbWU9ZiJze1N9Iiwgc2VlZD1zLCBwYXJ0PWspIGZvciBTIGluICg3LCAxMSwgMTMpIGZvciBzIGluIHJhbmdlKDQpIGZvciBrIGluIHJhbmdlKE5GKV0KICAgIGVsaWYgUExBTiA9PSAiQiI6CiAgICAgICAgam9icyA9IFtkaWN0KHNjaGVtZT0icGwiLCBzZWVkPXMsIHBhcnQ9MCkgZm9yIHMgaW4gcmFuZ2UoNCldCiAgICAgICAgam9icyArPSBbZGljdChzY2hlbWU9ImY1Iiwgc2VlZD1zLCBwYXJ0PTApIGZvciBzIGluIHJhbmdlKDQpXSAgICAgICMgdGhlIHBhaXJlZCBjb250cm9sIG9mIHRoZSBwbCBzdHVkZW50CiAgICAgICAgam9icyArPSBbZGljdChzY2hlbWU9InJlZyIsIHNlZWQ9cywgcGFydD1oKSBmb3IgcyBpbiByYW5nZSg0KSBmb3IgaCBpbiByYW5nZSgyKV0KICAgIGVsaWYgUExBTiA9PSAiQyI6ICAgICAgICAgICAgICAgICAgICAgICAgICAgIyAjMzMgZnVsbCBydW4gYWZ0ZXIgdGhlIGdhdGU6IHBsIHNlZWRzIDAtNywgZXZlcnkgZm9sZCAoQiBkaWQgZm9sZCAwLCAwLTMpCiAgICAgICAgam9icyA9IFtkaWN0KHNjaGVtZT0icGwiLCBzZWVkPXMsIHBhcnQ9aykgZm9yIHMgaW4gcmFuZ2UoOCkgZm9yIGsgaW4gcmFuZ2UoTkYpIGlmIG5vdCAoayA9PSAwIGFuZCBzIDwgNCldCiAgICBlbHNlOgogICAgICAgIHJhaXNlIFN5c3RlbUV4aXQoZiJ1bmtub3duIHBsYW4ge1BMQU59IikKICAgIGlmICItLW9ubHkiIGluIHN5cy5hcmd2OiAgICAgICAgICAgICAgICAgICAgIyBlLmcuIC0tb25seSByZWcgKGEgQ1BVLXNpZGUgc3Vic2V0IG9mIGEgcGxhbikKICAgICAgICBrZWVwID0gc3lzLmFyZ3Zbc3lzLmFyZ3YuaW5kZXgoIi0tb25seSIpICsgMV0uc3BsaXQoIiwiKQogICAgICAgIGpvYnMgPSBbaiBmb3IgaiBpbiBqb2JzIGlmIGpbInNjaGVtZSJdIGluIGtlZXBdCiAgICBpZiAiLS1zZWVkcyIgaW4gc3lzLmFyZ3Y6ICAgICAgICAgICAgICAgICAgICMgZS5nLiAtLXNlZWRzIDAgKGEgY29udHJvbCBydW4gb24gb25lIHNlZWQpCiAgICAgICAga2VlcF9zID0gW2ludCh2KSBmb3IgdiBpbiBzeXMuYXJndltzeXMuYXJndi5pbmRleCgiLS1zZWVkcyIpICsgMV0uc3BsaXQoIiwiKV0KICAgICAgICBqb2JzID0gW2ogZm9yIGogaW4gam9icyBpZiBqWyJzZWVkIl0gaW4ga2VlcF9zXQogICAgaWYgU01PS0U6CiAgICAgICAgam9icyA9IChbaiBmb3IgaiBpbiBqb2JzIGlmIGpbInNlZWQiXSA9PSAwIGFuZCBqWyJzY2hlbWUiXSBub3QgaW4gKCJwbCIsICJyZWciKV1bOjJdCiAgICAgICAgICAgICAgICArIFtqIGZvciBqIGluIGpvYnMgaWYgalsic2NoZW1lIl0gPT0gInBsIl1bOjFdICsgW2ogZm9yIGogaW4gam9icyBpZiBqWyJzY2hlbWUiXSA9PSAicmVnIl1bOjFdKQogICAgcmV0dXJuIGpvYnMKCgpkZWYgdGFnKGopOgogICAgcmV0dXJuIGYie2pbJ3NjaGVtZSddfV9ze2pbJ3NlZWQnXX1fcHtqWydwYXJ0J119IgoKClQwID0gdGltZS50aW1lKCkKCgpkZWYgbG9nKG1zZyk6CiAgICBwcmludChmInt0aW1lLnN0cmZ0aW1lKCclSDolTTolUycpfSBbeyh0aW1lLnRpbWUoKSAtIFQwKSAvIDYwOjUuMWZ9IG1pbl0ge21zZ30iLCBmbHVzaD1UcnVlKQoKCmRlZiBmaW5kX2lucHV0KG5hbWUpOgogICAgaGl0cyA9IGdsb2IuZ2xvYihmIi9rYWdnbGUvaW5wdXQvKiove25hbWV9IiwgcmVjdXJzaXZlPVRydWUpICsgZ2xvYi5nbG9iKG9zLnBhdGguam9pbihvcy5lbnZpcm9uLmdldCgiS0dfSU5QVVRTIiwgIi4iKSwgbmFtZSkpCiAgICBpZiBub3QgaGl0czoKICAgICAgICByYWlzZSBTeXN0ZW1FeGl0KGYiU1RPUDogaW5wdXQge25hbWV9IG5vdCBmb3VuZCIpCiAgICByZXR1cm4gaGl0c1swXQoKCmRlZiBsb2FkKCk6CiAgICAiIiJtZWdheWFrJ3MgaW5wdXRzIChsYWJlbC1mcmVlIGVuY29kaW5ncyBmaXQgb24gdHJhaW4sIGFwcGxpZWQgdG8gdGVzdCksIG91ciBmb2xkcywgY2hlY2tlZCIiIgogICAgaW1wb3J0IG51bXB5IGFzIG5wCiAgICBpbXBvcnQgcGFuZGFzIGFzIHBkCiAgICBmcm9tIHNrbGVhcm4ubW9kZWxfc2VsZWN0aW9uIGltcG9ydCBTdHJhdGlmaWVkS0ZvbGQKICAgIGZyb20gc2tsZWFybi5wcmVwcm9jZXNzaW5nIGltcG9ydCBLQmluc0Rpc2NyZXRpemVyCgogICAgZCA9IG9zLmVudmlyb24uZ2V0KCJLR19EQVRBIikgb3Igb3MucGF0aC5kaXJuYW1lKAogICAgICAgIFtwIGZvciBwIGluIGdsb2IuZ2xvYigiL2thZ2dsZS9pbnB1dC8qKi90cmFpbi5jc3YiLCByZWN1cnNpdmU9VHJ1ZSkKICAgICAgICAgaWYgb3MucGF0aC5leGlzdHMob3MucGF0aC5qb2luKG9zLnBhdGguZGlybmFtZShwKSwgInNhbXBsZV9zdWJtaXNzaW9uLmNzdiIpKV1bMF0pCiAgICB0ciwgdGUgPSBwZC5yZWFkX2NzdihmIntkfS90cmFpbi5jc3YiKSwgcGQucmVhZF9jc3YoZiJ7ZH0vdGVzdC5jc3YiKQogICAgeSA9IHRyWyJpc19mcmF1ZCJdLmFzdHlwZShmbG9hdCkuYXN0eXBlKGludCkudmFsdWVzCiAgICB0ciwgdGUgPSB0ci5kcm9wKGNvbHVtbnM9WyJpZCIsICJpc19mcmF1ZCJdKSwgdGUuZHJvcChjb2x1bW5zPVsiaWQiXSkKICAgIGNhdCA9IFtjIGZvciBjIGluIHRyLmNvbHVtbnMgaWYgdHJbY10uZHR5cGUgPT0gYm9vbCBvciBub3QgcGQuYXBpLnR5cGVzLmlzX251bWVyaWNfZHR5cGUodHJbY10pXQogICAgbnVtID0gW2MgZm9yIGMgaW4gdHIuY29sdW1ucyBpZiBjIG5vdCBpbiBjYXRdCiAgICBkZWMgPSBbYyBmb3IgYyBpbiBudW0gaWYgKHRyW2NdICUgMSAhPSAwKS5hbnkoKV0KCiAgICBkZWYgY29kZWQoYSwgYik6CiAgICAgICAgY29kZXMsIHVuaXEgPSBwZC5mYWN0b3JpemUoYSkKICAgICAgICBsb29rID0ge3U6IGkgZm9yIGksIHUgaW4gZW51bWVyYXRlKHVuaXEpfQogICAgICAgIHJldHVybiBjb2Rlcy5hc3R5cGUoImludDMyIiksIGIubWFwKGxvb2spLmZpbGxuYSgtMSkuYXN0eXBlKCJpbnQzMiIpCgogICAgbmV3ID0gW10KICAgIGZvciBjIGluIG51bToKICAgICAgICB0cltjICsgIl9pbnQiXSwgdGVbYyArICJfaW50Il0gPSBjb2RlZChucC5mbG9vcih0cltjXSksIG5wLmZsb29yKHRlW2NdKSk7IG5ldy5hcHBlbmQoYyArICJfaW50IikKICAgIGZvciBjIGluIGRlYzoKICAgICAgICB0cltjICsgIl9jZW50cyJdLCB0ZVtjICsgIl9jZW50cyJdID0gY29kZWQoKHRyW2NdICogMTAwKS5yb3VuZCgpICUgMTAwLCAodGVbY10gKiAxMDApLnJvdW5kKCkgJSAxMDApCiAgICAgICAgbmV3LmFwcGVuZChjICsgIl9jZW50cyIpCiAgICBmb3IgYywgbmIgaW4gWygibWVyY2hhbnRfcmlza19zY29yZSIsIDcpLCAoImhvdXJzX3NpbmNlX2xhc3RfdHhuIiwgNTAwKSwgKCJob3Vyc19zaW5jZV9sYXN0X3R4biIsIDEwMDApXToKICAgICAgICBrYiA9IEtCaW5zRGlzY3JldGl6ZXIobl9iaW5zPW5iLCBlbmNvZGU9Im9yZGluYWwiLCBzdHJhdGVneT0icXVhbnRpbGUiLCBzdWJzYW1wbGU9Tm9uZSkKICAgICAgICBuID0gZiJ7Y31fcXtuYn0iCiAgICAgICAgdHJbbl0gPSBrYi5maXRfdHJhbnNmb3JtKHRyW1tjXV0pLnJhdmVsKCkuYXN0eXBlKCJpbnQzMiIpOyB0ZVtuXSA9IGtiLnRyYW5zZm9ybSh0ZVtbY11dKS5yYXZlbCgpLmFzdHlwZSgiaW50MzIiKQogICAgICAgIG5ldy5hcHBlbmQobikKICAgIGNyb3NzZXMgPSBbXQogICAgZm9yIGNvbHMgaW4gWygibWVyY2hhbnRfY2F0ZWdvcnkiLCAiY2FyZF90eXBlIiwgInR4bl9jb3VudF9sYXN0XzI0aCIpLCAoIm1lcmNoYW50X2NhdGVnb3J5IiwgImN1c3RvbWVyX2FnZSIpXToKICAgICAgICBuID0gInhfIiArICJfIi5qb2luKGNvbHMpCiAgICAgICAgaiA9IGxhbWJkYSBkZjogZGZbbGlzdChjb2xzKV0uYXN0eXBlKHN0cikuYWdnKCJfIi5qb2luLCBheGlzPTEpCiAgICAgICAgdHJbbl0sIHRlW25dID0gY29kZWQoaih0ciksIGoodGUpKTsgbmV3LmFwcGVuZChuKTsgY3Jvc3Nlcy5hcHBlbmQobikKICAgIGZvciBuIGluIG5ldzoKICAgICAgICB0cltuXSA9IHRyW25dLmFzdHlwZSgiY2F0ZWdvcnkiKTsgdGVbbl0gPSB0ZVtuXS5hc3R5cGUoImNhdGVnb3J5IikKICAgIGNhdHMgPSBjYXQgKyBuZXcKICAgIGZvbGRzID0gbnAuemVyb3MobGVuKHRyKSwgbnAuaW50OCkKICAgIGZvciBrLCAoXywgdmEpIGluIGVudW1lcmF0ZShTdHJhdGlmaWVkS0ZvbGQoTkYsIHNodWZmbGU9VHJ1ZSwgcmFuZG9tX3N0YXRlPTQyKS5zcGxpdChucC56ZXJvcyhsZW4odHIpKSwgeSkpOgogICAgICAgIGZvbGRzW3ZhXSA9IGsKICAgIHNoYSA9IGhhc2hsaWIuc2hhMjU2KGZvbGRzLnRvYnl0ZXMoKSkuaGV4ZGlnZXN0KCkKICAgIGlmIHNoYSAhPSBGT0xEX1NIQToKICAgICAgICByYWlzZSBTeXN0ZW1FeGl0KGYiU1RPUDogdGhlIGZvbGQgc3BsaXQgZGlmZmVycyBmcm9tIGRhdGEvZm9sZHMuY3N2IChzaGEyNTYge3NoYX0pIikKICAgIGlmIFNNT0tFOgogICAgICAgIGtlZXAgPSBucC5hcmFuZ2UoMCwgbGVuKHRyKSwgMjUpCiAgICAgICAgdHIsIHksIGZvbGRzID0gdHIuaWxvY1trZWVwXS5yZXNldF9pbmRleChkcm9wPVRydWUpLCB5W2tlZXBdLCBmb2xkc1trZWVwXQogICAgICAgIHRlID0gdGUuaWxvY1s6NTAwMF0ucmVzZXRfaW5kZXgoZHJvcD1UcnVlKQogICAgcmV0dXJuIHRyLCB5LCB0ZSwgZm9sZHMsIGNhdHMsIGNyb3NzZXMgKyBbImhvdXJzX3NpbmNlX2xhc3RfdHhuIl0KCgpkZWYgc3BsaXQoaiwgeSwgZm9sZHMsIG5fdGVzdCk6CiAgICAiIiIodHJhaW5pbmcgcm93cywgc2NvcmVkIHJvd3MsIHRlc3Qgcm93cyBzY29yZWQpIG9mIGEgam9iIiIiCiAgICBpbXBvcnQgbnVtcHkgYXMgbnAKICAgIGZyb20gc2tsZWFybi5tb2RlbF9zZWxlY3Rpb24gaW1wb3J0IEtGb2xkLCBTdHJhdGlmaWVkS0ZvbGQKCiAgICBuID0gbGVuKHkpOyBzID0galsic2NoZW1lIl07IHAgPSBqWyJwYXJ0Il0KICAgIGlmIHMgaW4gKCJmNSIsICJwbCIpOgogICAgICAgIHRyLCB2YSA9IG5wLmZsYXRub256ZXJvKGZvbGRzICE9IHApLCBucC5mbGF0bm9uemVybyhmb2xkcyA9PSBwKQogICAgZWxpZiBzID09ICJoMTAiOgogICAgICAgIGssIGggPSBkaXZtb2QocCwgMikKICAgICAgICB2YV9rID0gbnAuZmxhdG5vbnplcm8oZm9sZHMgPT0gaykKICAgICAgICBiID0gbGlzdChTdHJhdGlmaWVkS0ZvbGQoMiwgc2h1ZmZsZT1UcnVlLCByYW5kb21fc3RhdGU9MTAwICsgaykuc3BsaXQobnAuemVyb3MobGVuKHZhX2spKSwgeVt2YV9rXSkpW2hdWzFdCiAgICAgICAgdmEgPSBucC5zb3J0KHZhX2tbYl0pOyB0ciA9IG5wLnNldGRpZmYxZChucC5hcmFuZ2UobiksIHZhKQogICAgZWxpZiBzLnN0YXJ0c3dpdGgoInMiKSBhbmQgc1sxOl0uaXNkaWdpdCgpOgogICAgICAgIHRyLCB2YSA9IGxpc3QoU3RyYXRpZmllZEtGb2xkKE5GLCBzaHVmZmxlPVRydWUsIHJhbmRvbV9zdGF0ZT1pbnQoc1sxOl0pKS5zcGxpdChucC56ZXJvcyhuKSwgeSkpW3BdCiAgICBlbGlmIHMgPT0gInJlZyI6ICAgICAgICAgICAgICAgICAgICAgICAgIyBmb2xkLTAgaGFsdmVzOiB0cmFpbiBvbiBvbmUgaGFsZiwgc2NvcmUgdGhlIG90aGVyCiAgICAgICAgdmEwID0gbnAuZmxhdG5vbnplcm8oZm9sZHMgPT0gMCkKICAgICAgICBoYWx2ZXMgPSBsaXN0KFN0cmF0aWZpZWRLRm9sZCgyLCBzaHVmZmxlPVRydWUsIHJhbmRvbV9zdGF0ZT0yMDI2KS5zcGxpdChucC56ZXJvcyhsZW4odmEwKSksIHlbdmEwXSkpCiAgICAgICAgdHIsIHZhID0gbnAuc29ydCh2YTBbaGFsdmVzW3BdWzBdXSksIG5wLnNvcnQodmEwW2hhbHZlc1twXVsxXV0pCiAgICBlbHNlOgogICAgICAgIHJhaXNlIFZhbHVlRXJyb3IocykKICAgIHRpZHggPSBucC5hcmFuZ2Uobl90ZXN0KQogICAgaWYgcyA9PSAicGwiOgogICAgICAgIHRpZHggPSBsaXN0KEtGb2xkKE5GLCBzaHVmZmxlPVRydWUsIHJhbmRvbV9zdGF0ZT00Mikuc3BsaXQobnAuemVyb3Mobl90ZXN0KSkpW3BdWzFdCiAgICBpZiBzID09ICJyZWciOgogICAgICAgIHRpZHggPSBucC5hcmFuZ2UoMCkgICAgICAgICAgICAgICAgICMgdGhlIHByb29mIG9mIGNvbmNlcHQgc2NvcmVzIGZvbGQgMCBvbmx5CiAgICByZXR1cm4gdHIsIHZhLCB0aWR4CgoKZGVmIHdvcmtlcihnKToKICAgIGltcG9ydCBudW1weSBhcyBucAogICAgaW1wb3J0IHBhbmRhcyBhcyBwZAogICAgaW1wb3J0IHRvcmNoCiAgICBmcm9tIHB5dGFia2l0IGltcG9ydCBSZWFsTUxQX1REX0NsYXNzaWZpZXIsIFJlYWxNTFBfVERfUmVncmVzc29yCiAgICBmcm9tIHNrbGVhcm4ubWV0cmljcyBpbXBvcnQgcm9jX2F1Y19zY29yZQogICAgZnJvbSBza2xlYXJuLnByZXByb2Nlc3NpbmcgaW1wb3J0IFRhcmdldEVuY29kZXIKCiAgICB0b3JjaC5zZXRfbnVtX3RocmVhZHMoaW50KG9zLmVudmlyb24uZ2V0KCJLR19USFJFQURTIiwgIjIiKSkpCiAgICBYLCB5LCBYdCwgZm9sZHMsIGNhdHMsIHRlX3NyYyA9IGxvYWQoKQogICAgdGVfbmFtZXMgPSBbYyArICJfdGUiIGZvciBjIGluIHRlX3NyY10KICAgIGRldiA9ICJjdWRhIiBpZiB0b3JjaC5jdWRhLmlzX2F2YWlsYWJsZSgpIGVsc2UgImNwdSIKICAgIHRlYWNoZXIgPSBtYXJnaW4gPSBOb25lCiAgICBsb2coZiJbd3tnfV0ge3RvcmNoLmN1ZGEuZ2V0X2RldmljZV9uYW1lKDApIGlmIGRldiA9PSAnY3VkYScgZWxzZSAnY3B1J30gcmVhZHk6IHRyYWluIHtYLnNoYXBlfSwgdGVzdCB7WHQuc2hhcGV9IikKICAgIGZvciBqIGluIHBsYW5fam9icygpOgogICAgICAgIHRfID0gdGFnKGopCiAgICAgICAgcmVzLCBjbGFpbSA9IGYie09VVH0vcHJlZHMve3RffS5ucHoiLCBmIntPVVR9L2NsYWltcy97dF99IgogICAgICAgIGlmIG9zLnBhdGguZXhpc3RzKHJlcyk6CiAgICAgICAgICAgIGNvbnRpbnVlCiAgICAgICAgdHJ5OgogICAgICAgICAgICBvcy5jbG9zZShvcy5vcGVuKGNsYWltLCBvcy5PX0NSRUFUIHwgb3MuT19FWENMIHwgb3MuT19XUk9OTFkpKQogICAgICAgIGV4Y2VwdCBGaWxlRXhpc3RzRXJyb3I6CiAgICAgICAgICAgIGNvbnRpbnVlCiAgICAgICAgdCA9IHRpbWUudGltZSgpOyBzID0galsic2VlZCJdCiAgICAgICAgdHJ5OgogICAgICAgICAgICB0ciwgdmEsIHRpZHggPSBzcGxpdChqLCB5LCBmb2xkcywgbGVuKFh0KSkKICAgICAgICAgICAgcnMgPSBucC5yYW5kb20uUmFuZG9tU3RhdGUoMTBfMDAwICsgMTAwICogcyArIGpbInBhcnQiXSArIDcgKiBsZW4oalsic2NoZW1lIl0pKQogICAgICAgICAgICBpZiBqWyJzY2hlbWUiXSA9PSAicmVnIjogICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIyBkaXN0aWxsYXRpb246IG5vIGxhYmVsIGFueXdoZXJlCiAgICAgICAgICAgICAgICBpZiBtYXJnaW4gaXMgTm9uZToKICAgICAgICAgICAgICAgICAgICBtYXJnaW4gPSBucC5sb2FkKGZpbmRfaW5wdXQob3MuZW52aXJvbi5nZXQoIktHX1JFR19URUFDSEVSIiwgInQwMTA5X29vZi5ucHkiKSkpLmFzdHlwZShucC5mbG9hdDY0KQogICAgICAgICAgICAgICAgICAgIGlmIFNNT0tFOgogICAgICAgICAgICAgICAgICAgICAgICBtYXJnaW4gPSBtYXJnaW5bbnAuYXJhbmdlKDAsIGxlbihtYXJnaW4pLCAyNSldCiAgICAgICAgICAgICAgICAgICAgbWFyZ2luID0gKG1hcmdpbiAtIG1hcmdpbltmb2xkcyA9PSAwXS5tZWFuKCkpIC8gbWFyZ2luW2ZvbGRzID09IDBdLnN0ZCgpCiAgICAgICAgICAgICAgICBmZWF0cyA9IFtjIGZvciBjIGluIFguY29sdW1uc10gICAgICAgICAgICAgICAgICAgICAgICAjIG5vIHRhcmdldCBlbmNvZGluZyAoaXQgd291bGQgbmVlZCBsYWJlbHMpCiAgICAgICAgICAgICAgICBYYSwgWGIgPSBYLmlsb2NbdHJdW2ZlYXRzXS5jb3B5KCksIFguaWxvY1t2YV1bZmVhdHNdLmNvcHkoKQogICAgICAgICAgICAgICAgZHYgPSBycy5jaG9pY2UobGVuKHRyKSwgbWluKE5fVkFMLCBsZW4odHIpIC8vIDEwKSwgcmVwbGFjZT1GYWxzZSkKICAgICAgICAgICAgICAgIG0gPSBSZWFsTUxQX1REX1JlZ3Jlc3NvcigqKlBfUkVHLCByYW5kb21fc3RhdGU9cywgZGV2aWNlPWRldikKICAgICAgICAgICAgICAgIHdpdGggcmVkaXJlY3Rfc3Rkb3V0KGlvLlN0cmluZ0lPKCkpOgogICAgICAgICAgICAgICAgICAgIG0uZml0KFhhLCBtYXJnaW5bdHJdLCBYYS5pbG9jW2R2XSwgbWFyZ2luW3RyXVtkdl0sIGNhdF9jb2xfbmFtZXM9Y2F0cykKICAgICAgICAgICAgICAgIHB2YSA9IG0ucHJlZGljdChYYikuYXN0eXBlKG5wLmZsb2F0MzIpLnJhdmVsKCkKICAgICAgICAgICAgICAgIHB0ZSA9IG5wLnplcm9zKDAsIG5wLmZsb2F0MzIpCiAgICAgICAgICAgICAgICBhdWMgPSBmbG9hdChyb2NfYXVjX3Njb3JlKHlbdmFdLCBwdmEpKQogICAgICAgICAgICBlbHNlOgogICAgICAgICAgICAgICAgWGEsIFhiLCBYdGUgPSBYLmlsb2NbdHJdLmNvcHkoKSwgWC5pbG9jW3ZhXS5jb3B5KCksIFh0Lmlsb2NbdGlkeF0uY29weSgpCiAgICAgICAgICAgICAgICBlbmMgPSBUYXJnZXRFbmNvZGVyKGN2PTUsIHNtb290aD0iYXV0byIsIHNodWZmbGU9VHJ1ZSwgcmFuZG9tX3N0YXRlPXMpICAgIyBpbnNpZGUgdGhlIHRyYWluaW5nIHJvd3MKICAgICAgICAgICAgICAgIFhhW3RlX25hbWVzXSA9IGVuYy5maXRfdHJhbnNmb3JtKFhhW3RlX3NyY10sIHlbdHJdKQogICAgICAgICAgICAgICAgWGJbdGVfbmFtZXNdID0gZW5jLnRyYW5zZm9ybShYYlt0ZV9zcmNdKTsgWHRlW3RlX25hbWVzXSA9IGVuYy50cmFuc2Zvcm0oWHRlW3RlX3NyY10pCiAgICAgICAgICAgICAgICBkdiA9IHJzLmNob2ljZShsZW4odHIpLCBOX1ZBTCwgcmVwbGFjZT1GYWxzZSkgICAgICAgICMgcHl0YWJraXQncyB2YWxpZGF0aW9uIHJvd3M6IHRyYWluaW5nIHJvd3MKICAgICAgICAgICAgICAgIFh2LCB5diA9IFhhLmlsb2NbZHZdLCB5W3RyXVtkdl0KICAgICAgICAgICAgICAgIFhmLCB5ZiA9IFhhLCB5W3RyXQogICAgICAgICAgICAgICAgaWYgalsic2NoZW1lIl0gPT0gInBsIjogICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIyArIHRlc3Qgcm93cyBvdXRzaWRlIHRlc3QgcGFydCBrLCBkcmF3biBsYWJlbHMKICAgICAgICAgICAgICAgICAgICBpZiB0ZWFjaGVyIGlzIE5vbmU6CiAgICAgICAgICAgICAgICAgICAgICAgIHRlYWNoZXIgPSBucC5sb2FkKGZpbmRfaW5wdXQoInRlYWNoZXJfdGVzdF9mb2xkcy5ucHkiKSkuYXN0eXBlKG5wLmZsb2F0NjQpCiAgICAgICAgICAgICAgICAgICAgcGxfaWR4ID0gbnAuc2V0ZGlmZjFkKG5wLmFyYW5nZShsZW4oWHQpKSwgdGlkeCkKICAgICAgICAgICAgICAgICAgICBwdCA9IG5wLmNsaXAodGVhY2hlcltqWyJwYXJ0Il1dW3BsX2lkeF0sIDAsIDEpCiAgICAgICAgICAgICAgICAgICAgbGFiID0gKG5wLnJhbmRvbS5SYW5kb21TdGF0ZSg1MF8wMDAgKyBzKS5yYW5kKGxlbihwbF9pZHgpKSA8IHB0KS5hc3R5cGUoaW50KQogICAgICAgICAgICAgICAgICAgIFhwID0gWHQuaWxvY1twbF9pZHhdLmNvcHkoKTsgWHBbdGVfbmFtZXNdID0gZW5jLnRyYW5zZm9ybShYcFt0ZV9zcmNdKQogICAgICAgICAgICAgICAgICAgIFhmID0gcGQuY29uY2F0KFtYYSwgWHBdLCBheGlzPTAsIGlnbm9yZV9pbmRleD1UcnVlKTsgeWYgPSBucC5yX1t5W3RyXSwgbGFiXQogICAgICAgICAgICAgICAgbSA9IFJlYWxNTFBfVERfQ2xhc3NpZmllcigqKlAsIHJhbmRvbV9zdGF0ZT1zLCBkZXZpY2U9ZGV2KQogICAgICAgICAgICAgICAgd2l0aCByZWRpcmVjdF9zdGRvdXQoaW8uU3RyaW5nSU8oKSk6CiAgICAgICAgICAgICAgICAgICAgbS5maXQoWGYsIHlmLCBYdiwgeXYsIGNhdF9jb2xfbmFtZXM9Y2F0cykKICAgICAgICAgICAgICAgIHB2YSA9IG0ucHJlZGljdF9wcm9iYShYYilbOiwgMV0uYXN0eXBlKG5wLmZsb2F0MzIpCiAgICAgICAgICAgICAgICBwdGUgPSBtLnByZWRpY3RfcHJvYmEoWHRlKVs6LCAxXS5hc3R5cGUobnAuZmxvYXQzMikKICAgICAgICAgICAgICAgIGF1YyA9IGZsb2F0KHJvY19hdWNfc2NvcmUoeVt2YV0sIHB2YSkpICAgICAgICAgICAgICAgICMgcmVwb3J0ZWQgb25seTogbm90aGluZyBpcyBjaG9zZW4gb24gaXQKICAgICAgICAgICAgd2l0aCBvcGVuKHJlcyArICIucGFydCIsICJ3YiIpIGFzIGZoOgogICAgICAgICAgICAgICAgbnAuc2F2ZXooZmgsIGlkeD12YS5hc3R5cGUobnAuaW50MzIpLCBvb2Y9cHZhLCB0ZXN0PXB0ZSwgdGlkeD10aWR4LmFzdHlwZShucC5pbnQzMiksIGF1Yz1hdWMsCiAgICAgICAgICAgICAgICAgICAgICAgICBzZWNzPXRpbWUudGltZSgpIC0gdCwgd29ya2VyPWcsIG5fdHJhaW49bGVuKHRyKSkKICAgICAgICAgICAgb3MucmVwbGFjZShyZXMgKyAiLnBhcnQiLCByZXMpCiAgICAgICAgZXhjZXB0IEJhc2VFeGNlcHRpb246CiAgICAgICAgICAgIG9zLnJlbW92ZShjbGFpbSkKICAgICAgICAgICAgdHJhY2ViYWNrLnByaW50X2V4YygpCiAgICAgICAgICAgIHJhaXNlCiAgICAgICAgbG9nKGYiW3d7Z31dIHt0X306IEFVQyB7YXVjOi41Zn0gb24ge2xlbih2YSl9IHJvd3MgKHRyYWluIHtsZW4odHIpfSksIHt0aW1lLnRpbWUoKSAtIHQ6LjBmfXMgIgogICAgICAgICAgICBmIih7bGVuKGdsb2IuZ2xvYihmJ3tPVVR9L3ByZWRzLyoubnB6JykpfS97bGVuKHBsYW5fam9icygpKX0gZG9uZSkiKQogICAgICAgIGRlbCBtCiAgICAgICAgaWYgZGV2ID09ICJjdWRhIjoKICAgICAgICAgICAgdG9yY2guY3VkYS5lbXB0eV9jYWNoZSgpCgoKZGVmIG1haW4oKToKICAgIGZvciBkIGluICgicHJlZHMiLCAiY2xhaW1zIik6CiAgICAgICAgb3MubWFrZWRpcnMoZiJ7T1VUfS97ZH0iLCBleGlzdF9vaz1UcnVlKQogICAgWCwgeSwgWHQsIGZvbGRzLCBjYXRzLCB0ZV9zcmMgPSBsb2FkKCkgICAgICAgICAgICAgICAgICAgICAgIyBmYWlsIGZhc3Q6IGRhdGEsIGZlYXR1cmVzLCBmb2xkIGNoZWNrCiAgICBsb2coZiJwbGFuIHtQTEFOfToge2xlbihwbGFuX2pvYnMoKSl9IGpvYnM7IHtYLnNoYXBlWzFdfSBpbnB1dHMgKHtsZW4oY2F0cyl9IGNhdGVnb3JpY2FsKSArIHtsZW4odGVfc3JjKX0gVEU7ICIKICAgICAgICBmInRyYWluIHtYLnNoYXBlWzBdfSwgdGVzdCB7WHQuc2hhcGVbMF19OyBmb2xkcyBtYXRjaCBkYXRhL2ZvbGRzLmNzdiIpCiAgICBkZWwgWCwgWHQKICAgIHRyeToKICAgICAgICBncHVzID0gW2wgZm9yIGwgaW4gc3VicHJvY2Vzcy5ydW4oWyJudmlkaWEtc21pIiwgIi1MIl0sIGNhcHR1cmVfb3V0cHV0PVRydWUsIHRleHQ9VHJ1ZSkuc3Rkb3V0LnNwbGl0bGluZXMoKQogICAgICAgICAgICAgICAgaWYgbC5zdGFydHN3aXRoKCJHUFUiKV0KICAgIGV4Y2VwdCBPU0Vycm9yOgogICAgICAgIGdwdXMgPSBbXQogICAgbG9nKGYiR1BVczoge2dwdXN9IikKICAgIGlmIG5vdCBTTU9LRSBhbmQgbm90IGdwdXMgYW5kIG9zLmVudmlyb24uZ2V0KCJLR19BTExPV19DUFUiKSAhPSAiMSI6ICAgIyBLR19BTExPV19DUFU9MTogc21hbGwgam9icyAocmVnKSBvbiBDUFUKICAgICAgICByYWlzZSBTeXN0ZW1FeGl0KCJTVE9QOiBubyBHUFUgdmlzaWJsZSIpCiAgICBudyA9IG1pbigyLCBsZW4oZ3B1cykpIG9yIDEKICAgIGZvciBhdHRlbXB0IGluIHJhbmdlKDIpOiAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICMgYSBzZWNvbmQgcm91bmQgb25seSByZS1ydW5zIGpvYnMgYSBjcmFzaCBsZWZ0CiAgICAgICAgcHJvY3MgPSBbc3VicHJvY2Vzcy5Qb3Blbihbc3lzLmV4ZWN1dGFibGUsIG9zLnBhdGguYWJzcGF0aChfX2ZpbGVfXyksICItLXdvcmtlciIsIHN0cihnKV0gKyBzeXMuYXJndlsxOl0sCiAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICBlbnY9ZGljdChvcy5lbnZpcm9uLCBDVURBX1ZJU0lCTEVfREVWSUNFUz1zdHIoZykgaWYgZ3B1cyBlbHNlICIiLAogICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgT01QX05VTV9USFJFQURTPW9zLmVudmlyb24uZ2V0KCJLR19USFJFQURTIiwgIjIiKSwKICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIE1LTF9OVU1fVEhSRUFEUz1vcy5lbnZpcm9uLmdldCgiS0dfVEhSRUFEUyIsICIyIikpKQogICAgICAgICAgICAgICAgIGZvciBnIGluIHJhbmdlKG53KV0KICAgICAgICBjb2RlcyA9IFtwLndhaXQoKSBmb3IgcCBpbiBwcm9jc10KICAgICAgICBtaXNzaW5nID0gW2ogZm9yIGogaW4gcGxhbl9qb2JzKCkgaWYgbm90IG9zLnBhdGguZXhpc3RzKGYie09VVH0vcHJlZHMve3RhZyhqKX0ubnB6IildCiAgICAgICAgbG9nKGYid29ya2VycyBleGl0ZWQge2NvZGVzfTsge2xlbihtaXNzaW5nKX0gam9icyBtaXNzaW5nIikKICAgICAgICBpZiBub3QgbWlzc2luZzoKICAgICAgICAgICAgYnJlYWsKICAgIHRyeToKICAgICAgICBpbXBvcnQgaW1wb3J0bGliLm1ldGFkYXRhIGFzIG1kCiAgICAgICAgdmVyc2lvbnMgPSB7cDogbWQudmVyc2lvbihwKSBmb3IgcCBpbiAoInRvcmNoIiwgInB5dGFia2l0IiwgInNjaWtpdC1sZWFybiIsICJwYW5kYXMiLCAibnVtcHkiKX0KICAgIGV4Y2VwdCBFeGNlcHRpb24gYXMgZTogICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAjIG5vcWE6IEJMRTAwMQogICAgICAgIHZlcnNpb25zID0gc3RyKGUpCiAgICB3aXRoIG9wZW4oZiJ7T1VUfS9zdW1tYXJ5Lmpzb24iLCAidyIpIGFzIGY6CiAgICAgICAganNvbi5kdW1wKGRpY3QocGxhbj1QTEFOLCBwYXJhbXM9UCwgcGFyYW1zX3JlZz1QX1JFRywgbl92YWw9Tl9WQUwsIGZvbGRfc2hhMjU2PUZPTERfU0hBLCBncHVzPWdwdXMsCiAgICAgICAgICAgICAgICAgICAgICAgbWludXRlcz1yb3VuZCgodGltZS50aW1lKCkgLSBUMCkgLyA2MCwgMSksIHNtb2tlPVNNT0tFLCB2ZXJzaW9ucz12ZXJzaW9ucywKICAgICAgICAgICAgICAgICAgICAgICBtaXNzaW5nPVt0YWcoaikgZm9yIGogaW4gbWlzc2luZ10pLCBmLCBpbmRlbnQ9MSkKICAgIGxvZygiZG9uZSIpCiAgICBpZiBtaXNzaW5nOgogICAgICAgIHN5cy5leGl0KDEpCgoKaWYgX19uYW1lX18gPT0gIl9fbWFpbl9fIjoKICAgIGlmICItLXdvcmtlciIgaW4gc3lzLmFyZ3Y6CiAgICAgICAgd29ya2VyKGludChzeXMuYXJndltzeXMuYXJndi5pbmRleCgiLS13b3JrZXIiKSArIDFdKSkKICAgIGVsc2U6CiAgICAgICAgbWFpbigpCg==").decode())
+subprocess.run([sys.executable, "-m", "pip", "install", "-q"] + ['pytabkit==1.8.0'], check=True)
+sys.exit(subprocess.run([sys.executable, P] + ['--plan', 'B', '--only', 'pl']).returncode)
