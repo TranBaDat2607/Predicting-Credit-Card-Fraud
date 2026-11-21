@@ -333,7 +333,20 @@ def main():
                     "strings), fitted inside each outer fold")
     ap.add_argument("--mask-recon", action="store_true", help="add label-free masked-feature reconstruction "
                     "residuals (src/mask_recon.py: each numeric column predicted from all others, train+test cross-fit)")
+    ap.add_argument("--es-inner", type=float, default=0.0, metavar="FRAC",
+                    help="lgbm only: early-stop on a stratified FRAC slice of the training part (never the scored "
+                    "fold), then refit on the whole training part at best_iter / (1 - FRAC) trees")
+    ap.add_argument("--scheme", choices=["f5", "10in5"], default="f5",
+                    help="10in5: split each fold in two stratified halves; each half is scored by a model trained "
+                    "on every other row (90%%); test = mean of the 10 models")
+    ap.add_argument("--fold-seed", type=int, default=None,
+                    help="draw StratifiedKFold(5, shuffle, seed) on the target instead of the frozen folds "
+                    "(multi-split bagging, backlog #23); fold scores are then on that split")
+    ap.add_argument("--save-fold-test", action="store_true",
+                    help="also save each job's test predictions: artifacts/<id>/test_jobs.npy + jobs.json")
     args = ap.parse_args()
+    if args.es_inner and not 0 < args.es_inner < 0.5:
+        raise SystemExit("--es-inner: a fraction in (0, 0.5)")
     te_kinds = {k for k in args.te.split(",") if k}
     if te_kinds - {"exact", "digit", "bpe"}:
         raise SystemExit(f"--te: unknown kinds {te_kinds - {'exact', 'digit', 'bpe'}}")
@@ -401,6 +414,14 @@ def main():
             train[c], test[c] = train[c].astype(str), test[c].astype(str)
     X, X_test = train[feats], test[feats]
     folds = train["fold"].astype(int).to_numpy()
+    if args.fold_seed is not None:  # multi-split bagging: another StratifiedKFold draw on the target
+        from sklearn.model_selection import StratifiedKFold
+
+        folds = np.zeros(len(train), int)
+        for k, (_, va_) in enumerate(StratifiedKFold(5, shuffle=True, random_state=args.fold_seed)
+                                     .split(np.zeros(len(train)), train[target].to_numpy().astype(int))):
+            folds[va_] = k
+        print(f"folds: StratifiedKFold(5, shuffle, {args.fold_seed}) on {target} (not data/folds.csv)")
 
     params = dict(cfg["params"])
     if args.smoke:
@@ -422,16 +443,60 @@ def main():
     keys = te_keys(train, test, te_kinds, raw) if te_kinds else []
     if keys:
         print(f"value TE ({','.join(sorted(te_kinds))}): {len(keys)} columns: " + ", ".join(k[0] for k in keys))
+    jobs = [(str(f), tr, va) for f, tr, va in fold_list]
+    if args.scheme == "10in5":  # each frozen fold in two stratified halves; a half is scored by a 90% model
+        from sklearn.model_selection import StratifiedKFold
+
+        jobs = []
+        for f, tr, va in fold_list:
+            for h, (_, b) in enumerate(StratifiedKFold(2, shuffle=True, random_state=100 + f)
+                                       .split(np.zeros(len(va)), y[va])):
+                hold = np.sort(va[b])
+                jobs.append((f"{f}{'ab'[h]}", np.setdiff1d(np.arange(len(train)), hold), hold))
+        print(f"scheme 10in5: {len(jobs)} jobs, training rows per job {len(jobs[0][1])} "
+              f"(5-fold: {len(fold_list[0][1])})")
+    test_jobs = []
     for seed in cfg["seeds"]:
         seed_everything(seed)
-        for f, tr, va in fold_list:
+        for j, (f, tr, va) in enumerate(jobs):
             Xf, Xf_test = X, X_test
             if keys:  # per-fold features: encodings see only this fold's training labels
-                te_tr, te_te = value_te_fold(keys, y, tr, len(train), seed + 1000 * f)
+                te_tr, te_te = value_te_fold(keys, y, tr, len(train),
+                                             seed + 1000 * int(f) if args.scheme == "f5" else seed + 1000 * j + 7)
                 Xf = pd.concat([X.reset_index(drop=True), te_tr], axis=1)
                 Xf_test = pd.concat([X_test.reset_index(drop=True), te_te], axis=1)
             model = make_model(cfg["model"], task, params, seed, n_classes)
-            if args.glm_init:  # GLM-boost: trees start from the in-fold GLM's logit
+            if args.es_inner:  # honest stop: early stopping on an inner slice of the training part, then a refit
+                import lightgbm as lgb
+                from sklearn.model_selection import train_test_split
+
+                if cfg["model"] != "lgbm":
+                    raise SystemExit("--es-inner: lgbm only")
+                fit_i, es_i = train_test_split(tr, test_size=args.es_inner, stratify=y[tr],
+                                               random_state=seed * 1000 + j)
+                te_cols = {k[0] for k in keys}
+                if args.glm_init:
+                    o_es, _ = glm_offset(Xf, Xf_test, y, fit_i, cats, te_cols)
+                    model.fit(Xf.iloc[fit_i], y[fit_i], init_score=o_es[fit_i], eval_set=[(Xf.iloc[es_i], y[es_i])],
+                              eval_init_score=[o_es[es_i]],
+                              callbacks=[lgb.early_stopping(cfg["early_stopping"], verbose=False)])
+                else:
+                    model.fit(Xf.iloc[fit_i], y[fit_i], eval_set=[(Xf.iloc[es_i], y[es_i])],
+                              callbacks=[lgb.early_stopping(cfg["early_stopping"], verbose=False)])
+                it_es = model.best_iteration_
+                it = max(1, int(round(it_es / (1 - args.es_inner))))
+                model = make_model(cfg["model"], task, {**params, "n_estimators": it}, seed, n_classes)
+                if args.glm_init:
+                    off, off_te = glm_offset(Xf, Xf_test, y, tr, cats, te_cols)
+                    model.fit(Xf.iloc[tr], y[tr], init_score=off[tr])
+                    raw = lambda Xs, o: 1 / (1 + np.exp(-(model.predict(Xs, raw_score=True) + o)))
+                    p_tr, p_va, p_te = raw(Xf.iloc[tr], off[tr]), raw(Xf.iloc[va], off[va]), raw(Xf_test, off_te)
+                else:
+                    model.fit(Xf.iloc[tr], y[tr])
+                    p_tr, p_va, p_te = (predict(model, task, Xf.iloc[tr]), predict(model, task, Xf.iloc[va]),
+                                        predict(model, task, Xf_test))
+                print(f"    job {f}: inner-slice best_iter {it_es} -> refit {it} trees on {len(tr)} rows", flush=True)
+            elif args.glm_init:  # GLM-boost: trees start from the in-fold GLM's logit
                 import lightgbm as lgb
 
                 off, off_te = glm_offset(Xf, Xf_test, y, tr, cats, {k[0] for k in keys})
@@ -449,8 +514,9 @@ def main():
             if task == "binary" and metric.kind != "label":
                 train_scores.append(float(metric(y[tr], p_tr)))
             oof[va] += p_va / len(cfg["seeds"])
-            test_pred += p_te / (len(cfg["seeds"]) * len(fold_list))
-            print(f"  seed {seed} fold {f}: best_iter {it} | {time.time() - t0:.0f}s", flush=True)
+            test_pred += p_te / (len(cfg["seeds"]) * len(jobs))
+            test_jobs.append(np.asarray(p_te, dtype=np.float32))
+            print(f"  seed {seed} job {f}: best_iter {it} | {time.time() - t0:.0f}s", flush=True)
     va_mask = np.isin(folds, [f for f, _, _ in fold_list])
 
     # ------------------------------------------------------------ metric-space conversion
@@ -486,12 +552,21 @@ def main():
         cfg["name"], cv, fold_scores=fold_scores,
         params={**DEFAULTS[cfg["model"]], **params, **post,
                 **({"te": sorted(te_kinds), "te_alpha": TE_ALPHA, "te_inner_folds": TE_INNER_FOLDS} if keys else {}),
-                **({"glm_init": True} if args.glm_init else {})},
+                **({"glm_init": True} if args.glm_init else {}),
+                **({"es_inner": args.es_inner} if args.es_inner else {}),
+                **({"scheme": args.scheme} if args.scheme != "f5" else {}),
+                **({"fold_seed": args.fold_seed} if args.fold_seed is not None else {})},
         features=feats + [k[0] for k in keys], model=cfg["model"], notes=cfg["notes"], oof=oof, test_pred=test_pred,
         task=task, seeds=cfg["seeds"], best_iterations=best_iters, runtime_s=round(time.time() - t0, 1),
         parent=args.parent, train_scores=train_scores or None,
         train_cv=float(np.mean(train_scores)) if train_scores else None,
     )
+    if args.save_fold_test:  # per-job test predictions (a fold-safe teacher needs the models that never saw fold k)
+        adir = Path("artifacts") / rec["id"]
+        np.save(adir / "test_jobs.npy", np.vstack(test_jobs))
+        with open(adir / "jobs.json", "w") as fh:
+            json.dump({"jobs": [f for f, _, _ in jobs], "seeds": cfg["seeds"], "order": "seed-major"}, fh)
+        print(f"saved {adir}/test_jobs.npy ({len(test_jobs)} x {len(test)})")
     sample = pd.read_csv(cfg["sample"])
     key = sample.columns[0]
     value_cols = list(sample.columns[1:])
