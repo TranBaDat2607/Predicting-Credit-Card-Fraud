@@ -1,0 +1,56 @@
+# Endgame six: the six open backlog ideas, run against 0109 (2026-11-21)
+
+**Question (user, 2026-11-21).** Run all six open backlog ideas (#34, #33, #35, #23, #36, #37). Any experiment that
+takes more than 2 hours first gets a small proof of concept, and goes to the full run only if the proof of concept
+shows a measurable improvement over the accepted baseline 0109. Report the improvement of each.
+
+Units: 1u = 1e-5 AUC. Baseline: 0109_stack-0052-nn3 (CV 0.952510, public 0.95309).
+
+## Rules fixed before any result
+
+**Score of a candidate member** = what it adds to 0109: the 0052/0109 recipe (C-bag of exact-Newton L2 logistic fits
+at C in {0.003, 0.01, 0.03, 0.1, 1} on z-scored logit-rank members; 0023's 108 members + 0106-0108) with and
+without the candidate.
+- All 5 folds available: outer 5-fold refit (`member_probe.py --base-add <3 NN> --ref 0109`), paired per-fold AUC
+  differences, DeLong SE.
+- Fold 0 only (a proof of concept): `fold0_screen.py`, the same recipe cross-fitted over 10 random halves of the
+  fold-0 rows, with and without the candidate, paired DeLong on the scored half.
+
+**Proof-of-concept gate** (an experiment over 2 hours): promote to the full run only if the fold-0 stack gain is
+positive and at least 1 paired SE (z >= 1, P(gain > 0) >= 0.84). Otherwise the proof of concept is the result.
+There is no minimum size (memory: no hard threshold). One gate per experiment, set here, not after.
+
+**Decision on a full run** (logged with `stack_plus.py`, parent 0109): keep if the mean gain is positive with at
+least 4/5 folds up and it survives the stack's outer CV on SKF seed 7; inconclusive if positive but under 2 SE;
+discard otherwise. Only a kept or inconclusive-positive stack goes to the public LB, as a check (public paired SE
+for close stacks is 3-16u).
+
+**Honesty constraints** (the leakage mechanisms that faked gains before):
+- No choice on the scored fold. GBDT: early stopping on a 10% inner slice of the training part, then a refit on
+  the whole training part at that iteration count (`train_gbdt.py --es-inner 0.1`). RealMLP: fixed epochs
+  (megayak's recipe, `stop_epoch=2`), and pytabkit's required validation set = rows of the training part.
+- #33 pseudo-labels: the teacher of fold k is built only from models that never saw fold k (per-fold test
+  predictions of own members). The student of fold k scores fold k and one fifth of the test rows, a fifth it did
+  not train on.
+- #36 distillation: 0109's OOF on fold k uses no label of fold k, but its OOF on the other folds does (their
+  members trained on fold k). A student trained on train-row OOF of other folds therefore learns fold-k labels
+  (the "diagnostic trap" of studies/public_members_scout: z up to +25). So the student never sees a label and is
+  cross-fitted inside one fold: trained on half of fold k's rows with 0109's OOF as the target, it scores the other
+  half. Test: the same inside test halves.
+- #23 / #34 change only the training split of our own members; each row's prediction still comes from a model that
+  did not train on it.
+
+## The six experiments
+
+| # | idea | design | > 2 h? |
+|---|---|---|---|
+| 34 | train on 90% (10-fold-within-5) | own GBDT (0026 recipe, honest stop) on 10 jobs: each frozen fold split in two halves; RealMLP the same | GBDT no; RealMLP PoC first |
+| 23 | multi-split bagging | own GBDT on fold seeds 7/11/13 + 42, mean logit per row; RealMLP the same | GBDT no; RealMLP PoC first |
+| 33 | soft pseudo-label student | RealMLP trained on the training part + 240k test rows with labels drawn from a fold-safe teacher | yes: fold-0 PoC |
+| 35 | TabICL | context = a subsample of folds 1-4, predict fold 0 | yes: fold-0 PoC |
+| 36 | distil 0109 | RealMLP regressor on 0109's OOF margin, cross-fitted inside fold 0 | yes: fold-0 PoC |
+| 37 | class-conditional flow | conditional neural spline flow on the numerics given the categoricals and y, log-likelihood ratio | yes: fold-0 PoC |
+
+## Results
+
+(filled in as they come)
