@@ -48,13 +48,14 @@
   "prob": 0.7,
   "cost": 2.0,
   "gpu_hours": 0.0,
-  "status": "todo",
+  "status": "dropped",
   "first_experiment": "xgb depth 3, cat depth 4 on same folds; hill-climb blend",
   "exp_ids": [],
-  "result": "",
+  "result": "public banks already hold XGB/CatBoost/LGBM members (0007, 70-member oof bank)",
   "screen_gain": null,
   "full_gain": null,
-  "created": "2026-11-14T19:40:41"
+  "created": "2026-11-14T19:40:41",
+  "updated": "2026-11-21T14:06:18"
  },
  {
   "id": 4,
@@ -65,14 +66,14 @@
   "prob": 0.25,
   "cost": 2.0,
   "gpu_hours": 0.0,
-  "status": "todo",
+  "status": "dropped",
   "first_experiment": "",
   "exp_ids": [],
-  "result": "",
+  "result": "signal ~additive (eda_deep); class-conditional couplings already held by the LMs (studies/classcond)",
   "screen_gain": null,
   "full_gain": null,
   "created": "2026-11-14T19:40:41",
-  "updated": "2026-11-14T20:27:24"
+  "updated": "2026-11-21T14:06:19"
  },
  {
   "id": 5,
@@ -83,14 +84,14 @@
   "prob": 0.6,
   "cost": 1.0,
   "gpu_hours": 0.0,
-  "status": "todo",
+  "status": "dropped",
   "first_experiment": "",
   "exp_ids": [],
-  "result": "",
+  "result": "spline-GLM already in the pool: alexchilton bank (incl. spline-GLM) adds 0 to 0007 (#16, 0020); depth-1 GAM within 3-6e-4 of 4 leaves",
   "screen_gain": null,
   "full_gain": null,
   "created": "2026-11-14T19:40:41",
-  "updated": "2026-11-14T20:27:24"
+  "updated": "2026-11-21T14:06:18"
  },
  {
   "id": 6,
@@ -101,14 +102,14 @@
   "prob": 0.2,
   "cost": 1.0,
   "gpu_hours": 0.0,
-  "status": "todo",
+  "status": "dropped",
   "first_experiment": "",
   "exp_ids": [],
-  "result": "",
+  "result": "original-data memo +1.1u 2/5 (0039), original-trained models 0u (0042)",
   "screen_gain": -4e-05,
   "full_gain": null,
   "created": "2026-11-14T19:40:41",
-  "updated": "2026-11-14T20:27:24"
+  "updated": "2026-11-21T14:06:19"
  },
  {
   "id": 7,
@@ -137,14 +138,14 @@
   "prob": 0.7,
   "cost": 3.0,
   "gpu_hours": 0.0,
-  "status": "todo",
+  "status": "done",
   "first_experiment": "",
   "exp_ids": [],
-  "result": "",
+  "result": "done as the nested logistic stack 0006/0007 and later 0023/0052/0109",
   "screen_gain": null,
   "full_gain": null,
   "created": "2026-11-14T19:40:42",
-  "updated": "2026-11-14T21:00:52"
+  "updated": "2026-11-21T14:06:18"
  },
  {
   "id": 9,
@@ -155,13 +156,14 @@
   "prob": 0.8,
   "cost": 0.5,
   "gpu_hours": 0.0,
-  "status": "todo",
+  "status": "dropped",
   "first_experiment": "",
   "exp_ids": [],
-  "result": "",
+  "result": "own GBDT members add ~0 to the stack (0009, 0027); public seed bagging 0u public (recon_delta)",
   "screen_gain": null,
   "full_gain": null,
-  "created": "2026-11-14T19:40:42"
+  "created": "2026-11-14T19:40:42",
+  "updated": "2026-11-21T14:06:18"
  },
  {
   "id": 10,
@@ -172,13 +174,14 @@
   "prob": 0.5,
   "cost": 0.5,
   "gpu_hours": 0.0,
-  "status": "todo",
+  "status": "dropped",
   "first_experiment": "",
   "exp_ids": [],
-  "result": "",
+  "result": "counts +0.0002 single model (eda_deep); forensic/rarity aggregates -4.2u on the stack (0040)",
   "screen_gain": null,
   "full_gain": null,
-  "created": "2026-11-14T20:27:25"
+  "created": "2026-11-14T20:27:25",
+  "updated": "2026-11-21T14:06:18"
  },
  {
   "id": 11,
@@ -189,13 +192,14 @@
   "prob": 0.4,
   "cost": 3.0,
   "gpu_hours": 0.0,
-  "status": "todo",
+  "status": "done",
   "first_experiment": "",
   "exp_ids": [],
-  "result": "",
+  "result": "class-conditional density tried: GBDT pseudo-likelihood -0.2u (studies/classcond), Chow-Liu 0u (0043), AO-ARM (0019), LMs saturated",
   "screen_gain": null,
   "full_gain": null,
-  "created": "2026-11-14T20:27:25"
+  "created": "2026-11-14T20:27:25",
+  "updated": "2026-11-21T14:06:19"
  },
  {
   "id": 12,
@@ -226,13 +230,14 @@
   "prob": 0.7,
   "cost": 0.5,
   "gpu_hours": 0.0,
-  "status": "todo",
+  "status": "dropped",
   "first_experiment": "",
   "exp_ids": [],
-  "result": "",
+  "result": "own GBDT members add ~0 to the stack (0027 +0.0u)",
   "screen_gain": null,
   "full_gain": null,
-  "created": "2026-11-14T21:00:52"
+  "created": "2026-11-14T21:00:52",
+  "updated": "2026-11-21T14:06:18"
  },
  {
   "id": 14,
@@ -243,13 +248,14 @@
   "prob": 0.8,
   "cost": 0.5,
   "gpu_hours": 0.0,
-  "status": "todo",
+  "status": "dropped",
   "first_experiment": "",
   "exp_ids": [],
-  "result": "",
+  "result": "single-member hygiene; own GBDTs add ~0 to 0109; 0109's NN members are fixed-epoch (studies/tabm_seeds)",
   "screen_gain": null,
   "full_gain": null,
-  "created": "2026-11-14T21:00:52"
+  "created": "2026-11-14T21:00:52",
+  "updated": "2026-11-21T14:06:18"
  },
  {
   "id": 15,
@@ -260,13 +266,14 @@
   "prob": 0.3,
   "cost": 1.0,
   "gpu_hours": 0.0,
-  "status": "todo",
+  "status": "dropped",
   "first_experiment": "",
   "exp_ids": [],
-  "result": "",
+  "result": "group-mean profile features = forensic/typicality aggregates, -4.2u on the stack (0040)",
   "screen_gain": null,
   "full_gain": null,
-  "created": "2026-11-14T21:00:52"
+  "created": "2026-11-14T21:00:52",
+  "updated": "2026-11-21T14:06:18"
  },
  {
   "id": 16,
@@ -405,19 +412,22 @@
  {
   "id": 23,
   "idea": "Multi-split bagging of own best members (fold seeds 7/11/13 averaged in one stack column)",
-  "evidence": "S6E9 13th 1/k rule A(k)=Ainf-21u/k; reports/series_recon_2026-11-16.md #4",
+  "evidence": "S6E9 13th A(k)=A_inf-21u/k, 'only part reaches test'; but own members add ~0 to 0109 (0027 +0.0u), so averaging their split noise has little to lift; and public members can't be re-split",
   "source": "series recon 2026-11-16",
   "gain": 1.0,
-  "prob": 0.4,
+  "prob": 0.1,
   "cost": 3.0,
   "gpu_hours": 0.0,
-  "status": "todo",
+  "status": "done",
   "first_experiment": "",
-  "exp_ids": [],
-  "result": "",
+  "exp_ids": [
+   "0123_gbdt-msplit"
+  ],
+  "result": "Inconclusive: 4-split averaging is +60u (GBDT 0123) / +32u (RealMLP 0128) as a single model, but adds only +0.96 +/- 1.10u (4/5; seed 7 +0.34u) / +0.39 +/- 1.00u (2/5; seed 7 +0.37u) to 0109: the stack already gets that variance reduction from its 111 members. studies/endgame_six",
   "screen_gain": null,
-  "full_gain": null,
-  "created": "2026-11-16T15:19:30"
+  "full_gain": 9.6e-06,
+  "created": "2026-11-16T15:19:30",
+  "updated": "2026-11-21T17:28:10"
  },
  {
   "id": 24,
@@ -448,13 +458,14 @@
   "prob": 0.2,
   "cost": 3.0,
   "gpu_hours": 0.0,
-  "status": "todo",
+  "status": "dropped",
   "first_experiment": "",
   "exp_ids": [],
-  "result": "",
+  "result": "superseded by #33 (fold-safe soft-PL student)",
   "screen_gain": null,
   "full_gain": null,
-  "created": "2026-11-16T15:19:30"
+  "created": "2026-11-16T15:19:30",
+  "updated": "2026-11-21T14:06:19"
  },
  {
   "id": 26,
@@ -505,13 +516,14 @@
   "prob": 0.2,
   "cost": 4.0,
   "gpu_hours": 0.0,
-  "status": "todo",
+  "status": "dropped",
   "first_experiment": "",
   "exp_ids": [],
-  "result": "",
+  "result": "superseded by #33 (fold-safe soft-PL student)",
   "screen_gain": null,
   "full_gain": null,
-  "created": "2026-11-17T11:28:07"
+  "created": "2026-11-17T11:28:07",
+  "updated": "2026-11-21T14:06:19"
  },
  {
   "id": 29,
@@ -588,5 +600,156 @@
   "full_gain": 2.2e-06,
   "created": "2026-11-21T00:46:53",
   "updated": "2026-11-21T01:56:17"
+ },
+ {
+  "id": 33,
+  "idea": "Soft pseudo-label student: own PyTabKit RealMLP (0106 recipe, fixed epochs) trained on the training part + all 300k test rows with soft labels from a fold-safe teacher (own per-fold members only), as a new stack member",
+  "evidence": "error analysis 2026-11-21 (work/error_analysis): the only headroom signal is the learning curve, +108u per doubling at 560k rows for one 4-leaf LGBM (asymptote 0.9508 < stack 0.9525); test rows = ~0.6 doubling but soft labels add no label information; a member moves the stack only by its unique part (0106: 1.5% unique, +6u). S6E9 3rd soft PL > none; S6E10 29th distillation null",
+  "source": "prior-art",
+  "gain": 2.0,
+  "prob": 0.12,
+  "cost": 3.0,
+  "gpu_hours": 6.0,
+  "status": "done",
+  "first_experiment": "fold 0 only: student with vs without PL rows, same seed; stack gain on fold 0 with 0109 recipe",
+  "exp_ids": [
+   "0129_pl-student-poc"
+  ],
+  "result": "PoC gate fail: soft pseudo-label RealMLP student (fold-safe teacher, 240k test rows, 4 seeds) adds +0.85 +/- 1.09u to 0109 on fold 0 (z +0.77); the plain RealMLP control gets +1.07u, so pseudo-labels add -0.23 +/- 1.03u. No full run. studies/endgame_six",
+  "screen_gain": 8.5e-06,
+  "full_gain": null,
+  "created": "2026-11-21T14:06:03",
+  "updated": "2026-11-21T17:20:54"
+ },
+ {
+  "id": 34,
+  "idea": "10-fold-within-5 own members: split each frozen fold in two so own GBDT 0026 and RealMLP train on 90% instead of 80%, OOF still per row",
+  "evidence": "S6E10 7th: 10-fold-within-5 GBDTs got the largest stack coefficients after TabPFN; prior-art.md #6 (+0-3u, CV optimistic). Own GBDTs add ~0 to 0109 today",
+  "source": "prior-art",
+  "gain": 1.0,
+  "prob": 0.2,
+  "cost": 2.0,
+  "gpu_hours": 1.0,
+  "status": "done",
+  "first_experiment": "0026 recipe with 10 inner splits mapped to the 5 folds; stack gain vs 0026 5-fold on 0109",
+  "exp_ids": [
+   "0118_gbdt-ies-10in5"
+  ],
+  "result": "Inconclusive: training on 90% (10-in-5) is +40u (GBDT 0118) / +30u (RealMLP 0127) as a single model, but adds only +1.48 +/- 1.71u (3/5; seed 7 +1.15u) / +0.87 +/- 1.03u (3/5; seed 7 +1.08u, 4/5) to 0109. With #23 members: 0132 +1.82u (t 1.14). studies/endgame_six",
+  "screen_gain": null,
+  "full_gain": 1.48e-05,
+  "created": "2026-11-21T14:06:03",
+  "updated": "2026-11-21T17:28:09"
+ },
+ {
+  "id": 35,
+  "idea": "TabICL (ICL foundation model, large contexts) member on segment-stratified contexts",
+  "evidence": "family absent from stack and public; TabPFN-3.5 context screen discarded (0021 row, fold-0 screen), forum TabPFN 0.65 thread 759874: ICL family weak here at these context sizes",
+  "source": "brainstorm",
+  "gain": 2.0,
+  "prob": 0.08,
+  "cost": 2.0,
+  "gpu_hours": 8.0,
+  "status": "done",
+  "first_experiment": "fold-0 screen, 50k-row context, single-model AUC vs 0.948 bar; stop if < 0.945",
+  "exp_ids": [
+   "0130_tabicl-ctx60000-poc"
+  ],
+  "result": "PoC gate fail: TabICL 2.2.0 in-context (all positives + negatives of folds 1-4; fold-0 AUC 0.94306 at 60k, 0.94294 at 150k) adds -0.49 +/- 0.90u / -0.10 +/- 1.46u to 0109 on fold 0 (unique share 1.4%). No full run. studies/endgame_six",
+  "screen_gain": -4.9e-06,
+  "full_gain": null,
+  "created": "2026-11-21T14:06:03",
+  "updated": "2026-11-21T17:24:18"
+ },
+ {
+  "id": 36,
+  "idea": "Distil 0109 into one NN on train+test (soft targets), feed the student back as a member",
+  "evidence": "prior-art #8 (Deotte playbook, no numbers); S6E10 29th distillation null; S6E2 4th student below teacher",
+  "source": "prior-art",
+  "gain": 1.0,
+  "prob": 0.08,
+  "cost": 3.0,
+  "gpu_hours": 2.0,
+  "status": "done",
+  "first_experiment": "fold 0, fold-safe soft targets from 0109 refit without fold 0",
+  "exp_ids": [
+   "0124_distill-clean-poc"
+  ],
+  "result": "PoC gate fail: label-free RealMLP student of a clean 0109 (106 our-split members) adds +0.03 +/- 0.39u to 0109 on fold 0. The pre-registered student of 0109 itself LEAKS (beats its teacher +136u, fakes +83u in the stack) via the 5 pool members built on other splits. studies/endgame_six",
+  "screen_gain": 3e-07,
+  "full_gain": null,
+  "created": "2026-11-21T14:06:03",
+  "updated": "2026-11-21T16:33:16"
+ },
+ {
+  "id": 37,
+  "idea": "Class-conditional diffusion/flow density (TabDDPM-style per class) log-likelihood ratio member",
+  "evidence": "joint channel already saturated: classcond -0.2u, Chow-Liu 0043 0u, AO-ARM 0019 +2u, LMs saturated at 4 (studies/lm_coverage)",
+  "source": "brainstorm",
+  "gain": 1.0,
+  "prob": 0.05,
+  "cost": 4.0,
+  "gpu_hours": 6.0,
+  "status": "done",
+  "first_experiment": "LLR on fold 0 only, stack gain vs 0109",
+  "exp_ids": [
+   "0121_flow-v2-poc"
+  ],
+  "result": "PoC gate fail: class-conditional NSF flow LLR (fold-0 AUC 0.875, unique share 0.25) adds -1.77 +/- 2.18u to 0109 on fold 0 (z -0.81, 3/10 halves); v1 overfit the fraud conditional (AUC 0.70). No full run. studies/endgame_six",
+  "screen_gain": -1.77e-05,
+  "full_gain": null,
+  "created": "2026-11-21T14:06:03",
+  "updated": "2026-11-21T16:28:19"
+ },
+ {
+  "id": 38,
+  "idea": "Board-model public notebooks (goodpjw2008 board-model RealMLP 0.95536, rishabhbafnaiiitd Gram-Schmidt 0.95535, malyshevdanil GPT-2+GLM fusion)",
+  "evidence": "inference-only, steps picked by a regression model of the public board (goodpjw2008 lines 7-8); no OOF; reviewed 2026-11-21 work/kernels_new",
+  "source": "notebook",
+  "gain": 1.0,
+  "prob": 0.01,
+  "cost": 1.0,
+  "gpu_hours": 0.0,
+  "status": "dropped",
+  "first_experiment": "",
+  "exp_ids": [],
+  "result": "LB-fitted, no OOF, zero private value",
+  "screen_gain": null,
+  "full_gain": null,
+  "created": "2026-11-21T14:06:03"
+ },
+ {
+  "id": 39,
+  "idea": "TabPack (periodic-embedding MLP, forum 754719)",
+  "evidence": "not a foundation model (thread reply); NN family saturated at 3 members, 6 members +7.15u vs 3 +7.2u (studies/tabm_seeds)",
+  "source": "forum",
+  "gain": 1.0,
+  "prob": 0.05,
+  "cost": 2.0,
+  "gpu_hours": 2.0,
+  "status": "dropped",
+  "first_experiment": "",
+  "exp_ids": [],
+  "result": "same family as the saturated PyTabKit NNs",
+  "screen_gain": null,
+  "full_gain": null,
+  "created": "2026-11-21T14:06:04"
+ },
+ {
+  "id": 40,
+  "idea": "Slice/disagreement corrections on 0109 (per-slice offsets+slopes, family-disagreement gating, LM-tail correction, in-region residual model, ranking/focal member on the contested band)",
+  "evidence": "error analysis 2026-11-21: slice offsets -0.8..-27u, all slices -64..-115u 0/5; gating NN-GBDT -4u, LM-GBDT -9u, LM-NN -16.5u; LM-tail -2.2u; in-region LGBM 0.836 vs 0.841 0/5; calibration chi2/df 0.58 over 191 levels; all 8 families rank hard positives alike (mean z +0.30..+0.32). Remaining recoverable <= ~5u = noise floor",
+  "source": "error-analysis",
+  "gain": 1.0,
+  "prob": 0.02,
+  "cost": 1.0,
+  "gpu_hours": 0.0,
+  "status": "dropped",
+  "first_experiment": "",
+  "exp_ids": [],
+  "result": "all cross-fitted corrections -2..-115u; remaining loss is the generator noise floor",
+  "screen_gain": null,
+  "full_gain": null,
+  "created": "2026-11-21T14:23:46"
  }
 ]
