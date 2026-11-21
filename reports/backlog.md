@@ -6,27 +6,54 @@ Ranked by (gain x prob) / (human hours + background GPU hours, weighted). Genera
 
 | # | score | idea | gain | prob | human h | GPU h | status | source | result |
 |---|---|---|---|---|---|---|---|---|---|
-| 2 | 2.80 | Shallow LightGBM (num_leaves 4-8, lower lr) instead of 63 leaves | 2 | 0.7 | 0.5 |  | todo | forum |  |
-| 9 | 1.60 | Multi-seed averaging of the final GBDT members | 1 | 0.8 | 0.5 |  | todo | domain |  |
-| 5 | 1.00 | Spline/GAM-style logistic model (per-feature splines + one-hot) | 2 | 0.5 | 1 |  | todo | eda |  |
-| 3 | 0.70 | Shallow XGB + CatBoost members, rank/logit blend with LGBM, linear, ML | 2 | 0.7 | 2 |  | todo | prior-art |  |
-| 1 | 0.70 | OOF-nested digit-prefix + exact-value target encoding of rounded numer | 3 | 0.7 | 3 |  | todo | prior-art |  |
-| 6 | 0.60 | Original-data value lookups (uditjain13/credit-card-fraud-detection-20 | 1 | 0.6 | 1 |  | todo | prior-art |  |
-| 4 | 0.50 | Pairwise in-fold target encoding of top-8 features | 2 | 0.5 | 2 |  | todo | prior-art |  |
-| 8 | 0.50 | Blend public OOF banks with fixed weights | 3 | 0.5 | 3 |  | todo | prior-art |  |
-| 7 | 0.18 | Target-first GPT-2 LM member on serialised rows | 3 | 0.4 | 6 | 8 | todo | prior-art |  |
+| 34 | 0.10 | 10-fold-within-5 own members: split each frozen fold in two so own GBD | 1 | 0.2 | 2 | 1 | todo | prior-art |  |
+| 33 | 0.07 | Soft pseudo-label student: own PyTabKit RealMLP (0106 recipe, fixed ep | 2 | 0.12 | 3 | 6 | todo | prior-art |  |
+| 35 | 0.06 | TabICL (ICL foundation model, large contexts) member on segment-strati | 2 | 0.08 | 2 | 8 | todo | brainstorm |  |
+| 23 | 0.03 | Multi-split bagging of own best members (fold seeds 7/11/13 averaged i | 1 | 0.1 | 3 |  | todo | series recon 2026-11-16 |  |
+| 36 | 0.02 | Distil 0109 into one NN on train+test (soft targets), feed the student | 1 | 0.08 | 3 | 2 | todo | prior-art |  |
+| 37 | 0.01 | Class-conditional diffusion/flow density (TabDDPM-style per class) log | 1 | 0.05 | 4 | 6 | todo | brainstorm |  |
 
-score = gain x prob / (human h + 0.1 x GPU h within the quota + GPU h beyond it); GPU quota unknown (`kgkit gpu quota`): GPU hours counted as background
-- **#2** evidence: forum thread via recon: 4 leaves beat 31; LR 0.9419 vs LGBM 0.9465 => signal mostly additive; first experiment: --params num_leaves=4
-- **#9** evidence: standard variance reduction; first experiment: -
-- **#5** evidence: own probe: plain LR 0.9419 close to GBDT 0.9465; additive generator likely; first experiment: -
-- **#3** evidence: recon: diverse GBDT stacks reach ~0.9528 OOF; first experiment: xgb depth 3, cat depth 4 on same folds; hill-climb blend
-- **#1** evidence: public S6E11 repo (elevenp1gff) reports +0.0026 OOF AUC; numerics rounded to 2dp with generator artifacts; first experiment: in-fold smoothed TE of exact values of the 13 numerics, added to lgbm_baseline
-- **#6** evidence: public repo reports +0.00015; external-data rule unconfirmed; first experiment: -
-- **#4** evidence: public repo (jamesaycheese) 0.94674 -> 0.94740; first experiment: -
-- **#8** evidence: public repo: 0.6 self + 0.4 public bank; LB-only signal, overfit risk; first experiment: -
-- **#7** evidence: public repo (elevenp1gff) +0.0018 in blend; first experiment: -
+score = gain x prob / (human h + 0.1 x GPU h within the quota + GPU h beyond it); GPU budget until the deadline ~60h (cached quota)
+- **#34** evidence: S6E10 7th: 10-fold-within-5 GBDTs got the largest stack coefficients after TabPFN; prior-art.md #6 (+0-3u, CV optimistic). Own GBDTs add ~0 to 0109 today; first experiment: 0026 recipe with 10 inner splits mapped to the 5 folds; stack gain vs 0026 5-fold on 0109
+- **#33** evidence: error analysis 2026-11-21 (work/error_analysis): the only headroom signal is the learning curve, +108u per doubling at 560k rows for one 4-leaf LGBM (asymptote 0.9508 < stack 0.9525); test rows = ~0.6 doubling but soft labels add no label information; a member moves the stack only by its unique part (0106: 1.5% unique, +6u). S6E9 3rd soft PL > none; S6E10 29th distillation null; first experiment: fold 0 only: student with vs without PL rows, same seed; stack gain on fold 0 with 0109 recipe
+- **#35** evidence: family absent from stack and public; TabPFN-3.5 context screen discarded (0021 row, fold-0 screen), forum TabPFN 0.65 thread 759874: ICL family weak here at these context sizes; first experiment: fold-0 screen, 50k-row context, single-model AUC vs 0.948 bar; stop if < 0.945
+- **#23** evidence: S6E9 13th A(k)=A_inf-21u/k, 'only part reaches test'; but own members add ~0 to 0109 (0027 +0.0u), so averaging their split noise has little to lift; and public members can't be re-split; first experiment: -
+- **#36** evidence: prior-art #8 (Deotte playbook, no numbers); S6E10 29th distillation null; S6E2 4th student below teacher; first experiment: fold 0, fold-safe soft targets from 0109 refit without fold 0
+- **#37** evidence: joint channel already saturated: classcond -0.2u, Chow-Liu 0043 0u, AO-ARM 0019 +2u, LMs saturated at 4 (studies/lm_coverage); first experiment: LLR on fold 0 only, stack gain vs 0109
 
 ## Tried
 
-(none yet)
+- #1 OOF-nested digit-prefix + exact-value target encoding of rounded numerics -> done: KEEP +0.00196, 5/5 folds (screen +0.0021 on 2 folds) (exps 0004_lgbm-leaves4-valuete)
+- #2 Shallow LightGBM (num_leaves 4-8, lower lr) instead of 63 leaves -> done: +0.00121 vs 63 leaves, 5/5 folds; accepted baseline (exps 0003_lgbm-leaves4)
+- #3 Shallow XGB + CatBoost members, rank/logit blend with LGBM, linear, MLP -> dropped: public banks already hold XGB/CatBoost/LGBM members (0007, 70-member oof bank) (exps -)
+- #4 Pairwise in-fold target encoding of top-8 features -> dropped: signal ~additive (eda_deep); class-conditional couplings already held by the LMs (studies/classcond) (exps -)
+- #5 Spline/GAM-style logistic model (per-feature splines + one-hot) -> dropped: spline-GLM already in the pool: alexchilton bank (incl. spline-GLM) adds 0 to 0007 (#16, 0020); depth-1 GAM within 3-6e-4 of 4 leaves (exps -)
+- #6 Original-data value lookups (uditjain13/credit-card-fraud-detection-2026) -> dropped: original-data memo +1.1u 2/5 (0039), original-trained models 0u (0042) (exps -)
+- #7 Target-first GPT-2 LM member on serialised rows -> done: Done (0016, 0100-0104). studies/lm_coverage: the LM channel is saturated. 4 public LMs = +46.6u without the wide stacks but +3.4u in 0052's pool (wide stacks hold megayak+masaya); a 5th+6th LM (s11, n42) = -1.0u in both pools; mean value of one more LM from the 4th on -0.1..-0.3u. No more LM runs. (exps -)
+- #8 Blend public OOF banks with fixed weights -> done: done as the nested logistic stack 0006/0007 and later 0023/0052/0109 (exps -)
+- #9 Multi-seed averaging of the final GBDT members -> dropped: own GBDT members add ~0 to the stack (0009, 0027); public seed bagging 0u public (recon_delta) (exps -)
+- #10 Count encoding of exact values (train+test) for the 6 continuous columns -> dropped: counts +0.0002 single model (eda_deep); forensic/rarity aggregates -4.2u on the stack (0040) (exps -)
+- #11 Class-conditional density member: per-class log P(x|y) ratio from per-feature histograms + pairwise copula/NADE (fast CPU version of the target-first LM) -> done: class-conditional density tried: GBDT pseudo-likelihood -0.2u (studies/classcond), Chow-Liu 0u (0043), AO-ARM (0019), LMs saturated (exps -)
+- #12 GLM-boost: logistic regression (newton-cholesky) on value/digit TE logits, then 4-leaf LGBM with init_score = GLM logit -> done: KEEP +0.00061 vs 0004 (5/5) (exps 0008_lgbm-glmboost-valuete)
+- #13 Seed-bag the nested target encodings (3 inner-fold seeds) inside the digit-TE pipeline -> dropped: own GBDT members add ~0 to the stack (0027 +0.0u) (exps -)
+- #14 Early-stop on an inner held-out slice of the training part, never on the scored fold (all members) -> dropped: single-member hygiene; own GBDTs add ~0 to 0109; 0109's NN members are fixed-epoch (studies/tabm_seeds) (exps -)
+- #15 Transaction-profile features: group means / deviations of amount, risk, velocity, distance by category/channel/auth -> dropped: group-mean profile features = forensic/typicality aggregates, -4.2u on the stack (0040) (exps -)
+- #16 Pool alexchilton RealMLP/TabM/spline-GLM + davutkursun RealMLP OOFs into the 0007 stack -> done: alexchilton bank adds 0 to 0007; its GBDT/TabM early-stop on the scored fold; davutkursun RealMLP not pooled (exps 0020_stack-pub-all-alex)
+- #17 Pool amanatar rank1-q17 meta bundle (16 models with OOF) -> done: q17 minus sameer_glm10f (10-fold split): +6.4e-05 nested, 4/5; kept as reference stack (exps 0023_stack-pub-all-q17-nosameer)
+- #18 Own RealMLP (pytabkit), fixed epoch count, on our folds -> dropped: studies/realmlp_value (11-16): removing all 11 pool RealMLPs costs 0. Overturned for other recipes on 11-20 (studies/public_members_scout): the public PyTabKit RealMLPs add +6u, a recipe signal the pool lacked. An own RealMLP is still unneeded: the family saturates at 3 public members (exps -)
+- #19 Final hedge: average two independently built honest stacks -> done: 0038 = 0023 + wide_lm 50/50: CV 0.95251 (optimistic), public 0.95309 vs 0023 0.95303 (+6e-05, ~2.5 public SE). Finals: 0023 + 0038 (exps 0038_hedge-0023-widelm)
+- #20 GPT-2 BPE token keys of numeric strings (1st token, first 2 tokens, last token+count) as TE/count keys in train_gbdt.py on 0008, then stack check -> done: single +0.00054 (5/5, t=7.7) vs 0008; stack 0027 +7.9e-06 (t=0.95) inconclusive (exps 0026_lgbm-glmboost-valuete-bpe)
+- #21 TabPFN-3.5 near-full context (all positives + 200-300k negatives) on raw+TE+digit/BPE keys+LM/AO-ARM LLR columns -> done: DISCARD: dangvudinh T4 fold-0 screen; 200k AUC 0.94767 / 320k 0.94765 (saturated by 200k); stack gain +2e-6 then -8e-6, spearman 0.98 w/ LM; T4 OOMs >320k even int8; studies/tabpfn_context (exps -)
+- #22 Discriminative column-token transformer with masked+RTD pretraining on train+test (200+ ep), short fixed-epoch fine-tune (Q-FT v2 style) -> done: DISCARD: RTD column transformer 0030/0032 (CV 0.9444/0.9470) adds -1.5e-05/-9.7e-06 to 0023 (0031/0033); ~7.3 GPU-h on acc4. studies/rtd_transformer (exps -)
+- #24 Stacker hygiene: convergence check (damped Newton), C re-tune on current pool, AUC-direct final blend -> done: solver already converged (fold 0 identical); finer C 0028 -1e-06 discard; AUC-direct 0029 discard; stack 0023 is at its combiner optimum (exps 0029_stack-0023-aucref)
+- #25 Soft pseudo-labels on test from fold-k-free own teachers -> dropped: superseded by #33 (fold-safe soft-PL student) (exps -)
+- #26 Leak audit of stack inputs: 0023 without stack-level/off-fold members (ser_wide_lm_stack, ser_wide_stack built on alexchilton scored-fold-ES + sameer gb10 10-fold + masayakawamata stack OOF); honest CV for final picks -> done: 0034 no-wide 0.95233 (-6.1e-05 vs 0023, 1/5, t=-2.1); the wide stacks' CV edge is partly leak (inputs: alexchilton scored-fold ES, sameer 10-fold, 2 stack OOFs); 0034 = honest-input reference + finals hedge (exps 0034_stack-0023-nowide)
+- #27 Level-3: frozen 0023 (refit per outer fold) + all near-miss own members (0026, 0018, 0016, 0012, 0032, classcond) jointly at a looser C -> done: DISCARD: level-3 0.95239 vs 0023 0.95240 (folds +/-7e-05 both ways); own near-miss members jointly add nothing (exps 0035_stack-0023-l3-own)
+- #28 Soft pseudo-labels on test from an own-members teacher with per-fold test preds (never saw the scored fold), used in value TE + 0026 student -> dropped: superseded by #33 (fold-safe soft-PL student) (exps -)
+- #29 Weak / partial-feature GBDTs + kNN added as a group under strong regularisation -> done: OOF kNN label means k=10/50/200: -1.9u on 0023 (0041 discard) (exps -)
+- #30 Pool yekenot PyTabKit RealMLP (OOF 0.95020) and queyrusi digit CNN after fold/row alignment check -> done: studies/public_members_scout: yekenot PyTabKit RealMLP (0107) + megayak PyTabKit RealMLP 8 seeds (0106) + yekenot TabM (0108) pooled into 0052 = 0109: +7.2u 5/5 (t 3.5), config chosen on the other folds +5.6u, without the wide stacks +8.4u, public 0.95309. queyrusi digit CNN on top of 0109 +0.5u (likely scored-fold early stop): not used (exps 0109_stack-0052-nn3)
+- #31 Generator temperature check (T<1 shrink of skewed columns), then distilgpt2 fine-tuned on original data -> log P(x|1)-log P(x|0) column -> done: temperature T=0.68-0.73 on every cat/bool column, label untempered: GReaT target-first T=0.7. Replica LLR not run (GPU, no cheap probe; prior +2.8u). studies/deep_mining (exps -)
+- #32 TabM multi-seed (8 seeds) on our folds as a member of 0109: yekenot's pytabkit recipe, fixed 1 epoch, scored fold never in fit -> done: no gain: 8-seed member +0.22 +/- 0.73u on 0109 (3/5), +0.19u without the wide stacks, -0.06u on the seed-7 stack split; single seeds mean -0.13u (seed 0 +1.04u is the top of 8 draws: 0112/0113). As 0109's TabM in place of 0108: +0.28u (0114, equivalent). Gap check 0115/0116: 0108 honest (bit-identical refits with shuffled validation labels; its edge = seed luck). TabM channel saturated (studies/tabm_seeds) (exps 0111_tabm8-own)
+- #38 Board-model public notebooks (goodpjw2008 board-model RealMLP 0.95536, rishabhbafnaiiitd Gram-Schmidt 0.95535, malyshevdanil GPT-2+GLM fusion) -> dropped: LB-fitted, no OOF, zero private value (exps -)
+- #39 TabPack (periodic-embedding MLP, forum 754719) -> dropped: same family as the saturated PyTabKit NNs (exps -)
+- #40 Slice/disagreement corrections on 0109 (per-slice offsets+slopes, family-disagreement gating, LM-tail correction, in-region residual model, ranking/focal member on the contested band) -> dropped: all cross-fitted corrections -2..-115u; remaining loss is the generator noise floor (exps -)
