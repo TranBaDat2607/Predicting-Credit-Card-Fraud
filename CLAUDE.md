@@ -84,7 +84,8 @@ which loads only when opened; results go in `python -m kgkit ledger decide` and 
   TabPFN context, RTD, level-3, C/AUC-refine, deep mining, stacking strategies 0048-0099, zero-fraud floor, public
   GBDT/GLM banks, digit CNN, residual booster, own TabM 0111; endgame six (studies/endgame_six, 0117-0132): 90% rows
   and multi-split (+30-60u single, +0.4-1.8u on 0109; 0132 public 0.95301), pseudo-label student, TabICL, distillation,
-  class-conditional flow (PoC fails). LM and PyTabKit NN families saturated (studies/lm_coverage, studies/tabm_seeds).
+  class-conditional flow (PoC fails); public GPT-2 Storyteller members 0133/0134 -> 0135 (+4.8u, t 1.1, inconclusive;
+  studies/storyteller_members). LM and PyTabKit NN families saturated (studies/lm_coverage, studies/tabm_seeds).
 - Standing gotchas:
   - Anything fitted on the stack's OOF values inside a fold (a student, a model on OOF neighbours) leaks through the 5
     pool members built on other splits (wide stacks, sadam v6 xgb/lgb, slimypunk TabPFN; fold signature F <= 5): the
