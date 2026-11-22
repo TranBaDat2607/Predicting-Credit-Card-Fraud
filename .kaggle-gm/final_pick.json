@@ -1,0 +1,23 @@
+{
+ "slug": "playground-series-s6e11",
+ "when": "2026-11-22 19:08 UTC",
+ "k": 2,
+ "ids": [
+  "0109_stack-0052-nn3",
+  "0110_hedge-0109-widelm"
+ ],
+ "e_best": 0.9525623720987901,
+ "top": [
+  "0110_hedge-0109-widelm",
+  "0099_hedge-cbag-widelm"
+ ],
+ "top_e_best": 0.9525610208189548,
+ "method": "clt",
+ "size": 239984,
+ "candidates": [
+  "0109_stack-0052-nn3",
+  "0110_hedge-0109-widelm",
+  "0052_strat-full-cbag",
+  "0099_hedge-cbag-widelm"
+ ]
+}

@@ -1,3 +1,6 @@
 # written by kgkit: generated here, never committed
 remote/
 build/
+local/
+*.lock
+*.tmp
