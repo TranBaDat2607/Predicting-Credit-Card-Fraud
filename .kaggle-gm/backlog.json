@@ -761,12 +761,13 @@
   "prob": 0.4,
   "cost": 4.0,
   "gpu_hours": 4.0,
-  "status": "todo",
+  "status": "dropped",
   "first_experiment": "",
   "exp_ids": [],
-  "result": "",
+  "result": "dropped 11-23: the measured recipe needs a TPU v5e-8 (~4h/seed) and TPU batch sessions queue 10-24h; the 2x T4 port (fp16, loss scale, remat) trains at 11.5k tok/s vs ~717k on the TPU, ~11.7h for 4 epochs of one fold, past a session. Expected gain was +2-5u on 0135. Generator kept: kernels/storyteller_seeds",
   "screen_gain": null,
   "full_gain": null,
-  "created": "2026-11-23T03:33:21"
+  "created": "2026-11-23T03:33:21",
+  "updated": "2026-11-23T12:56:31"
  }
 ]

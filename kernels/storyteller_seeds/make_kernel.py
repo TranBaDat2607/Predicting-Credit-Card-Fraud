@@ -13,7 +13,8 @@ GPU (2x T4, one fold per kernel; a cut recipe because a T4 trains ~10x slower th
 
 GPU changes (the TPU code is otherwise untouched): jax[cuda12] instead of jax[tpu] if jax is missing, and a check that
 JAX sees the GPUs; fp16 matmul inputs instead of bf16 (a T4 has fp16 tensor cores and no bf16 ones; accumulation,
-residual stream, layer norms and softmax stay fp32 as in the original); a static loss scale of 1024 on the gradient
+residual stream, layer norms and softmax stay fp32 as in the original); each block recomputed in the backward pass
+(jax.checkpoint: batch 128 needs 20.6 GiB of saved activations, a T4 has 16); a static loss scale of 1024 on the gradient
 (fp16 cotangents would otherwise underflow); the probe slice cut to 5,000 rows.
 """
 import argparse, json, os
@@ -45,6 +46,9 @@ if a.gpu:
         ("loss, g = jax.value_and_grad(loss_fn)(params, ids, length)",
          "loss, g = jax.value_and_grad(lambda p, i, l: loss_fn(p, i, l) * 1024.0)(params, ids, length)\n"
          "            loss, g = loss / 1024.0, jax.tree.map(lambda x: x / 1024.0, g)  # static loss scale (fp16 on T4)"),
+        # batch 128 = 64 rows per T4 needs 20.6 GiB of saved activations (OOM on 16 GB): recompute each block in the
+        # backward pass instead (same batch, lr and maths; ~30% more compute)
+        ("x, _ = jax.lax.scan(block, x,", "x, _ = jax.lax.scan(jax.checkpoint(block), x,"),
         ("from jax.sharding import Mesh, NamedSharding, PartitionSpec as P",
          "from jax.sharding import Mesh, NamedSharding, PartitionSpec as P\n"
          "assert jax.devices()[0].platform == 'gpu', f'JAX does not see the GPUs: {jax.devices()}'"),

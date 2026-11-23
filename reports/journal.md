@@ -326,3 +326,6 @@ spline-logistic member, then hill-climb blend.
 - 0135 = 0109 + both: +4.77u, 4/5, paired SE 4.2u (t 1.13), P(better) 0.80. Inconclusive. Test rank corr 0.99937 vs 0109.
 - `kgkit final pick` (0109, 0110, 0135, 0052, 0099): 0110 + 0135 E[best] 0.95260 vs 0.95258 for 0109 + 0110 (+2u, noise;
   0110's CV is inflated by the leaky wide_lm, which the simulation cannot see). 0135 is not submitted yet.
+- Seed bag (backlog #41) dropped: the TPU push queued. The 2x T4 port (fp16 + loss scale; remat after an OOM at 20.6
+  GiB) trained at 11.5k tok/s vs ~717k on the v5e-8, so one fold of 4 epochs would need ~11.7h. Stopped after ~40 min.
+  Generator: kernels/storyteller_seeds/make_kernel.py. Finals stay 0135 + 0110.
