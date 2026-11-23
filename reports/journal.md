@@ -314,3 +314,18 @@ spline-logistic member, then hill-climb blend.
   - The same student of a teacher without them is 47.5u below its teacher and adds +0.03u: PoC fail.
   - Rule: anything fitted on the stack's OOF values needs a teacher built only from our-split members.
 - Finals unchanged (0109 + 0110). Every open idea of the backlog is now closed.
+
+
+### 2026-11-23 — Scout 11-23: public GPT-2 Storyteller members (reports/recon_delta_2026-11-23.md, ledger 0133-0135)
+
+- New public work since 11-20: board-model files (0.9555-0.9556, LB-fit); davutkursun's "0.9526 wall" confirms the honest
+  plateau with 92 members; davutkursun's log (nested 0.95271, public 0.95342) adds the GBDT refit (our #34), zones
+  (-30u for us) and GPT-2 Storyteller members (mojjeed seed 42; davutkursun seed 2027, 8 epochs).
+- Storyteller provenance: SKF(5,True,42) in the notebook, val idx = our folds row for row; fixed epochs (the per-epoch probe
+  is only logged); replica pre-trained on the 20k original rows. Members 0133 (OOF 0.95003), 0134 (0.95020).
+- 0135 = 0109 + both: +4.77u, 4/5, paired SE 4.2u (t 1.13), P(better) 0.80. Inconclusive. Test rank corr 0.99937 vs 0109.
+- `kgkit final pick` (0109, 0110, 0135, 0052, 0099): 0110 + 0135 E[best] 0.95260 vs 0.95258 for 0109 + 0110 (+2u, noise;
+  0110's CV is inflated by the leaky wide_lm, which the simulation cannot see). 0135 is not submitted yet.
+- Seed bag (backlog #41) dropped: the TPU push queued. The 2x T4 port (fp16 + loss scale; remat after an OOM at 20.6
+  GiB) trained at 11.5k tok/s vs ~717k on the v5e-8, so one fold of 4 epochs would need ~11.7h. Stopped after ~40 min.
+  Generator: kernels/storyteller_seeds/make_kernel.py. Finals stay 0135 + 0110.
