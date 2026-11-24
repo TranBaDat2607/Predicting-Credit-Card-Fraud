@@ -146,6 +146,8 @@ with torch.inference_mode():
                 el = time.time() - tk
                 print(f"order {kk + 1}/{a.K}: {s + n}/{len(rows)} rows, {(s + n) / el:.1f} rows/s", flush=True)
         print(f"order {kk + 1}/{a.K} done in {(time.time() - tk) / 60:.1f} min", flush=True)
-        np.savez(a.out, idx=rows, y=y_all[rows], K_done=kk + 1, **{f"ll_{k}": v for k, v in res.items()},
+        tmp = a.out[:-4] + ".tmp.npz" if a.out.endswith(".npz") else a.out + ".tmp.npz"
+        np.savez(tmp, idx=rows, y=y_all[rows], K_done=kk + 1, **{f"ll_{k}": v for k, v in res.items()},
                  **{f"oot_{k}": v for k, v in oot.items()})
+        os.replace(tmp, a.out if a.out.endswith(".npz") else a.out + ".npz")  # a kill at the session cap keeps the last order
 print(f"done in {(time.time() - t0) / 60:.1f} min -> {a.out}", flush=True)
