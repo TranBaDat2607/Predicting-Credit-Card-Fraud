@@ -1,0 +1,31 @@
+# Detective: a target-last GPT-2 classifier on GReaT text (2026-11-24)
+
+**Question.** Every LM in the stack is target-first: it scores log q(x | y) under both labels and turns them around with
+Bayes (the "Storyteller"). The S6E10 winner's write-up (work/s6e10_1st.txt) also ran the opposite reading, a
+classifier that reads the whole row and names the label at the end (the "Detective", ~0.961 vs 0.9624 there). They
+"read the same row in opposite directions, so they make different errors and stack nicely". The stack has no
+target-last LM. Does one add to 0109 / 0135?
+
+**Model** (`src/train_detective.py`). A row is GReaT text in a fresh random field order with the label last:
+", amount_usd is 61.16, ..., is_fraud is True". distilgpt2, initialised from the n42 GReaT replica (trained on the 20k
+original rows with the label anywhere, studies/replica_llr), fine-tuned on the fold's training part with a 2-way loss
+(True vs False logit at the label position). Fixed recipe: 2 epochs, batch 32, AdamW lr 5e-5, 100-step warmup then linear
+decay, fp16. The per-epoch probe on held-out rows is logged only, never used to choose anything.
+Score: True-vs-False log-odds at the label position, mean over K = 8 random field orders (OOF) / K = 4 per fold model (test,
+the mean of the five fold models).
+
+**Runs** (dangvudinh, 2x T4): `kernels/detective/s6e11-detective-f01` = folds 0 and 1 (one per GPU), then folds 2-4.
+
+**Gate (fixed before any result).** After folds 0-1: the fold screen (`studies/endgame_six/fold0_screen.py --fold k`: 0109's
+pool with and without the member, 0052's C-bag cross-fitted over 10 random halves of the fold, paired DeLong). Run folds
+2-4 if the mean gain over folds 0 and 1 is > 0. The 3 remaining folds cost ~7 GPU-hours of the ~60 dangvudinh has before
+the deadline, so the bar is low; the 5-fold run decides.
+
+**Decision on the full run (fixed before any result).** Log the member and `stack_plus.py` it onto 0109 (and 0135):
+- keep if the mean gain is > 0 with >= 4/5 folds up;
+- inconclusive if it is positive but under 2 SE;
+- discard otherwise.
+
+## Results
+
+(pending)
