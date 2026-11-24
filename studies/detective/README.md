@@ -26,6 +26,25 @@ the deadline, so the bar is low; the 5-fold run decides.
 - inconclusive if it is positive but under 2 SE;
 - discard otherwise.
 
+## Variant: the same GPT-2 trained with be_great's loss, label anywhere (fixed 11-24 23:10, before any result)
+
+**Why.** The 2-way Detective learns from one token per row. The S6E10 winner's Detective was a GReaT LM (loss on every
+token, the label at a random position) read label-last, and it scored close to their Storyteller. The output head is
+tied to the input embeddings, so the 2-way readout above is exactly this LM's own label-last readout.
+
+**Model** (`src/train_detective.py --loss any`). Same init (n42 replica), batch 32, lr 5e-5, warmup and linear decay,
+fp16. 8 epochs: the recipe of 0103_lm-n42 and of the S6E10 fold models. Readouts from each fold model:
+- label last, 8 OOF / 4 test orders, as the 2-way Detective (`anyw/oof_<f>.npy`);
+- label first: log q(fields | label) under both labels, LSE over 8 OOF / 4 test orders (`anyw/tf_oof_<f>.npy`).
+
+**Runs.** acc3 (chmchm1201, at the user's direction, from a private dataset copy), 2x T4: `kernels/detective/s6e11-anyw-f01`
+and `-f23` in parallel (~8.7 h each), then fold 4. All five folds run at once, with no fold gate: a 10-24 h TPU queue
+or a gate would push the result past the deadline.
+
+**Decision (fixed before any result).** Log both readouts as members. `stack_plus.py` adds both to 0109 together. Keep
+if the mean gain is > 0 with >= 4/5 folds up; inconclusive if it is positive but under 2 SE; discard otherwise. Each
+readout alone is a diagnostic.
+
 ## Results
 
 **Folds 0-1** (`kernels/detective/s6e11-detective-f01`, dangvudinh 2x T4, 2.67 GPU-h; one fold per T4, ~205 rows/s

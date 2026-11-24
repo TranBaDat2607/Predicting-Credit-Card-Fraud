@@ -22,7 +22,7 @@ T0 = time.time()
 CFG = json.loads(base64.b64decode("__CFG__").decode())
 W, INP = os.environ.get("KG_WORKING", "/kaggle/working"), os.environ.get("KG_INPUT", "/kaggle/input")
 DEV = os.environ.get("KG_DEV", "cuda")
-CODE, HOME, OUT = os.path.join(W, "code"), os.path.join(W, "lmhome"), os.path.join(W, "det")
+CODE, HOME, OUT = os.path.join(W, "code"), os.path.join(W, "lmhome"), os.path.join(W, CFG.get("outdir", "det"))
 DEADLINE = T0 + CFG["hours"] * 3600 - 20 * 60
 
 
@@ -36,7 +36,7 @@ for rel, b64 in CFG["files"].items():
     open(p, "wb").write(base64.b64decode(b64))
 os.makedirs(HOME, exist_ok=True)
 os.makedirs(OUT, exist_ok=True)
-for p in glob.glob(INP + "/**/det/*", recursive=True):          # an earlier session's folds and resume states
+for p in glob.glob(INP + "/**/" + CFG.get("outdir", "det") + "/*", recursive=True):  # an earlier session's folds and resume states
     dst = os.path.join(OUT, os.path.basename(p))
     if not os.path.exists(dst):
         shutil.copyfile(p, dst)
@@ -80,7 +80,8 @@ codes = {}
 
 def worker(gi, folds):
     for f in folds:
-        if os.path.exists(os.path.join(OUT, f"test_{f}.npy")):
+        if os.path.exists(os.path.join(OUT, f"test_{f}.npy")) and (CFG.get("loss", "two_way") != "any" or
+                                                                os.path.exists(os.path.join(OUT, f"tf_test_{f}.npy"))):
             say(f"gpu{gi}: fold {f} already done")
             continue
         if time.time() > DEADLINE - 15 * 60:
@@ -88,7 +89,8 @@ def worker(gi, folds):
             continue
         cmd = [sys.executable, os.path.join(CODE, "src/train_detective.py"), "--replica", ck[0], "--fold", str(f),
                "--epochs", str(CFG["epochs"]), "--bs", str(CFG["bs"]), "--lr", str(CFG["lr"]), "--K", str(CFG["K"]),
-               "--K-test", str(CFG["K_test"]), "--seed", str(CFG["seed"]), "--out", OUT, "--deadline", str(DEADLINE)]
+               "--K-test", str(CFG["K_test"]), "--seed", str(CFG["seed"]), "--out", OUT, "--deadline", str(DEADLINE),
+               "--loss", CFG.get("loss", "two_way"), "--tf-K", str(CFG.get("tf_K", 8)), "--tf-K-test", str(CFG.get("tf_K_test", 4))]
         if CFG.get("smoke"):
             cmd += ["--smoke", str(CFG["smoke"]), "--base", "tiny"]
         with open(os.path.join(W, f"gpu{gi}.log"), "a") as lg:
@@ -166,6 +168,9 @@ def main():
     ap.add_argument("--fill-K", type=int, default=8, help="field orders per OOF row in a fill pass")
     ap.add_argument("--fill-K-test", type=int, default=4, help="field orders per test row in a fill pass")
     ap.add_argument("--fill-min", type=float, default=75, help="minutes a fill pass needs before the session deadline")
+    ap.add_argument("--loss", default="two_way", choices=["two_way", "any"], help="see src/train_detective.py; any writes anyw/")
+    ap.add_argument("--tf-K", type=int, default=8, help="--loss any: label-first readout orders per OOF row")
+    ap.add_argument("--tf-K-test", type=int, default=4, help="--loss any: label-first readout orders per test row")
     ap.add_argument("--smoke", type=int, default=0, help="test builds (tiny model, few rows)")
     a = ap.parse_args()
     files = {rel: base64.b64encode((ROOT / rel).read_bytes()).decode()
@@ -174,7 +179,8 @@ def main():
     fills = [[x for x in s.split(",") if x] for s in (a.fill0, a.fill1)]
     cfg = dict(files=files, ckpt_name=a.ckpt_name, queues=q, epochs=a.epochs, bs=a.bs, lr=a.lr, K=a.K,
                K_test=a.K_test, seed=a.seed, hours=a.hours, smoke=a.smoke, fills=fills, fill_K=a.fill_K,
-               fill_K_test=a.fill_K_test, fill_min=a.fill_min)
+               fill_K_test=a.fill_K_test, fill_min=a.fill_min, loss=a.loss, tf_K=a.tf_K, tf_K_test=a.tf_K_test,
+               outdir="anyw" if a.loss == "any" else "det")
     d = ROOT / "kernels/detective" / a.slug
     d.mkdir(parents=True, exist_ok=True)
     (d / "run.py").write_text(RUN.replace("__CFG__", base64.b64encode(json.dumps(cfg).encode()).decode()))
@@ -182,7 +188,8 @@ def main():
         "id": f"{a.user}/{a.slug}", "title": a.slug, "code_file": "run.py", "language": "python", "kernel_type": "script",
         "is_private": True, "enable_gpu": True, "enable_internet": True, "machine_shape": "NvidiaTeslaT4",
         "dataset_sources": a.dataset, "competition_sources": [], "kernel_sources": a.kernel_source}, indent=1) + "\n")
-    print(f"wrote {d}: queues {q}, fills {fills}, epochs {a.epochs}, K {a.K}/{a.K_test}, cap {a.hours} h")
+    print(f"wrote {d}: loss {a.loss}, queues {q}, fills {fills}, epochs {a.epochs}, K {a.K}/{a.K_test}"
+          f"{f', label-first K {a.tf_K}/{a.tf_K_test}' if a.loss == 'any' else ''}, cap {a.hours} h")
 
 
 if __name__ == "__main__":

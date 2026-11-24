@@ -11,6 +11,7 @@ import argparse, glob, os, sys, time
 
 import numpy as np
 import pandas as pd
+from scipy.special import logsumexp
 from sklearn.metrics import roc_auc_score
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -22,7 +23,11 @@ ap.add_argument("--name", default="detective")
 ap.add_argument("--parent", default="0109_stack-0052-nn3")
 ap.add_argument("--notes", default="")
 ap.add_argument("--preview", action="store_true")
+ap.add_argument("--loss", default="two_way", choices=["two_way", "any"], help="how the fold models were trained (for the record)")
+ap.add_argument("--epochs", type=int, default=2)
 ap.add_argument("--K", type=int, default=0, help="OOF orders per row (default: the fewest any fold has)")
+ap.add_argument("--readout", default="last", choices=["last", "tf"], help="last: label-last log-odds (oof_<f>.npy); tf: the "
+                "label-first readout of a --loss any model (tf_oof_<f>.npy [rows, K, 2]), log-sum-exp over orders per label")
 a = ap.parse_args()
 t0 = time.time()
 y = pd.read_csv(os.path.join(ROOT, "data/train.csv"), usecols=["is_fraud"]).is_fraud.to_numpy().astype(int)
@@ -44,7 +49,16 @@ def orders(kind, f):
     return np.concatenate([np.load(first).astype(np.float64)] + [np.load(p).astype(np.float64) for p in names.values()], 1)
 
 
-raw = {f: (orders("oof", f), orders("test", f)) for f in range(5)}
+pre = "tf_" if a.readout == "tf" else ""
+raw = {f: (orders(pre + "oof", f), orders(pre + "test", f)) for f in range(5)}
+def agg(x, k):
+    """per-row score from the first k orders"""
+    x = x[:, :k]
+    if x.ndim == 3:
+        return logsumexp(x[:, :, 1], 1) - logsumexp(x[:, :, 0], 1)
+    return x.mean(1)
+
+
 Kmin = min([o.shape[1] for o, _ in raw.values() if o is not None] or [0])
 K = a.K or Kmin
 Kt = min([t.shape[1] for _, t in raw.values() if t is not None] or [0])
@@ -55,12 +69,12 @@ for f in range(5):
         continue
     va = np.flatnonzero(folds == f)
     assert o.shape[0] == len(va), (f, o.shape, len(va))
-    oof[va] = o[:, :K].mean(1)
+    oof[va] = agg(o, K)
     scores.append(roc_auc_score(y[va], oof[va]))
     Ks.append(min(K, o.shape[1]))
-    curve = " ".join(f"K{k} {roc_auc_score(y[va], o[:, :k].mean(1)):.5f}" for k in (1, 2, 4, 8, 16, 32) if k <= o.shape[1])
+    curve = " ".join(f"K{k} {roc_auc_score(y[va], agg(o, k)):.5f}" for k in (1, 2, 4, 8, 16, 32) if k <= o.shape[1])
     if t is not None:
-        tests.append(t[:, :Kt].mean(1))
+        tests.append(agg(t, Kt))
     print(f"fold {f}: AUC {scores[-1]:.5f} (first {Ks[-1]} of {o.shape[1]} orders; {curve}){'' if t is not None else ' (no test yet)'}")
 done = ~np.isnan(oof)
 if a.preview or not done.all():
@@ -71,10 +85,13 @@ assert len(tests) == 5, "test predictions of all five fold models are needed"
 cv = roc_auc_score(y, oof)
 from kgkit.experiment import Ledger  # noqa: E402
 rec = Ledger().log(
-    a.name, cv, fold_scores=scores, model="gpt2_target_last_classifier",
-    params={"base": "distilgpt2", "init": "n42 GReaT replica (original rows, label anywhere)", "epochs": 2, "batch": 32,
-            "lr": 5e-5, "loss": "2-way at the label position", "orders_oof": Ks, "orders_test": Kt, "amp": "float16"},
-    features=["all raw columns as GReaT text, random field order, label last"], notes=a.notes,
+    a.name, cv, fold_scores=scores,
+    model="gpt2_target_last_classifier" if a.loss == "two_way" else f"gpt2_great_any_lm_{a.readout}",
+    params={"base": "distilgpt2", "init": "n42 GReaT replica (original rows, label anywhere)", "epochs": a.epochs, "batch": 32,
+            "lr": 5e-5, "loss": "2-way at the label position" if a.loss == "two_way" else "be_great LM loss, label anywhere",
+            "readout": "label last (log-odds)" if a.readout == "last" else "label first (LSE over orders per label)",
+            "orders_oof": Ks, "orders_test": Kt, "amp": "float16"},
+    features=["all raw columns as GReaT text, random field order"], notes=a.notes,
     oof=oof, test_pred=np.mean(tests, 0), parent=a.parent, runtime_s=round(time.time() - t0, 1),
     tags=["lm", "detective", "gpu"])
 print("logged", rec["id"], f"CV {cv:.5f}")

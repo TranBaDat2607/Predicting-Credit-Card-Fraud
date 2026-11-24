@@ -9,6 +9,9 @@ rows is only logged). Score: the True-vs-False log-odds at the label position, o
 
     python src/train_detective.py --replica <pt> --fold 0 --epochs 2 --K 8 --K-test 4 --out <dir>
 
+--loss any trains the same model with be_great's LM loss on every token instead (label at a random position), and adds
+the label-first readout: tf_oof_<f>.npy / tf_test_<f>.npy [rows, K, 2] (log q(fields | label) under False, True).
+
 Outputs in <dir>: oof_<f>.npy [fold rows in train order, K] and test_<f>.npy [test rows, K_test] (log-odds), eval_<f>.json,
 det_<f>.pt (the fold model, so a later session can score again). Uses third_party/megayak_lm/lm_member.py for the token
 cache (cache_nat.npz) and the GPT-2 module; env LM_HOME holds the cache, DEV=cuda|cpu, BASE=distilgpt2.
@@ -33,6 +36,11 @@ ap.add_argument("--out", required=True)
 ap.add_argument("--smoke", type=int, default=0, help="rows per part, for a CPU test")
 ap.add_argument("--base", default=os.environ.get("BASE", "distilgpt2"))
 ap.add_argument("--deadline", type=float, default=float(os.environ.get("DEADLINE", 0) or 0), help="unix time: stop cleanly")
+ap.add_argument("--loss", default="two_way", choices=["two_way", "any"],
+                help="two_way: cross-entropy on the label token only, label last (the Detective classifier); any: GReaT LM loss on\n"
+                     "every token with the label at a random position (be_great training; the S6E10 winner read this model label-last)")
+ap.add_argument("--tf-K", type=int, default=8, help="--loss any: label-first readout, field orders per OOF row")
+ap.add_argument("--tf-K-test", type=int, default=4, help="--loss any: label-first readout, field orders per test row")
 ap.add_argument("--score-only", type=int, default=0, help="seed of an extra scoring pass with the saved fold model "
                 "det_<f>.pt (no training): writes oof_<f>_s<seed>.npy [K orders] and test_<f>_s<seed>.npy [K-test orders]")
 a = ap.parse_args()
@@ -153,7 +161,7 @@ t0 = time.time()
 for ep in range(start_ep, a.epochs):
     gen = torch.Generator(device=dev)
     gen.manual_seed(a.seed * 1000 + 10 * f + ep)
-    bt, _ = R.batches(tr, a.bs, np.random.RandomState((a.seed * 1000 + 10 * f + ep) % 2**31))
+    bt, tbl = R.batches(tr, a.bs, np.random.RandomState((a.seed * 1000 + 10 * f + ep) % 2**31))
     run, seen = 0.0, 0
     for s in range(per):
         step = ep * per + s
@@ -161,12 +169,18 @@ for ep in range(start_ep, a.epochs):
             grp["lr"] = a.lr * min(1.0, (step + 1) / 100) * max(0.0, 1 - step / total)
         idx = bt[s]
         lab = ydev[idx]
-        inp, at = assemble_last(idx, lab, R.perm(idx.numel(), gen))
-        with torch.autocast(dev, dtype=L.AMP, enabled=CUDA):
-            h = m.hidden(inp)
-        hl = h[torch.arange(idx.numel(), device=dev), at].float()
-        z = hl @ m.wte.weight[lab_tok].float().T
-        loss = F.cross_entropy(z, lab)
+        if a.loss == "any":                                             # be_great: every field + the label, fresh order
+            inp, tgt = R.assemble_any(idx, lab, gen, tbl[s] + 2)
+            with torch.autocast(dev, dtype=L.AMP, enabled=CUDA):
+                lg = m(inp)
+            loss = F.cross_entropy(lg.float().view(-1, lg.shape[-1]), tgt.reshape(-1), ignore_index=-100)
+        else:
+            inp, at = assemble_last(idx, lab, R.perm(idx.numel(), gen))
+            with torch.autocast(dev, dtype=L.AMP, enabled=CUDA):
+                h = m.hidden(inp)
+            hl = h[torch.arange(idx.numel(), device=dev), at].float()
+            z = hl @ m.wte.weight[lab_tok].float().T
+            loss = F.cross_entropy(z, lab)
         scaler.scale(loss).backward()
         scaler.unscale_(opt)
         torch.nn.utils.clip_grad_norm_(m.parameters(), 1.0)
@@ -192,6 +206,15 @@ if not (out / f"oof_{f}.npy").exists():
 if not (out / f"test_{f}.npy").exists():
     np.save(out / f"test_{f}.npy", score(m, te, a.K_test, a.seed + 7))
     log(f"test scored (K {a.K_test}), {(time.time() - t0) / 60:.1f} min")
+if a.loss == "any":                                                 # the same model read label first (Bayes)
+    if not (out / f"tf_oof_{f}.npy").exists():
+        ll = L.score(m, R, va, a.tf_K, a.seed + 100 + f)
+        np.save(out / f"tf_oof_{f}.npy", ll)
+        log(f"label-first readout fold {f}: AUC {roc_auc_score(y[va], L.bayes(ll, 0.5)):.5f} (K {a.tf_K}), "  # AUC: no prior needed
+            f"{(time.time() - t0) / 60:.1f} min")
+    if not (out / f"tf_test_{f}.npy").exists():
+        np.save(out / f"tf_test_{f}.npy", L.score(m, R, te, a.tf_K_test, a.seed + 200 + f))
+        log(f"label-first test scored (K {a.tf_K_test}), {(time.time() - t0) / 60:.1f} min")
 if state.exists():
     state.unlink()
 log("done")
