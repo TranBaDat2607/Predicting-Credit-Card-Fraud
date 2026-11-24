@@ -108,6 +108,19 @@ def worker(gi, folds):
         if r.returncode:
             return
     for item in CFG["fills"][gi] if gi < len(CFG["fills"]) else []:    # extra field orders from saved fold models
+        if item.startswith("replica:"):                                 # replica LLR over every row (src/score_replica.py)
+            _, K, topk, temps = item.split(":")
+            dst = os.path.join(W, "rep", f"rep_k{K}_top{topk}.npz")
+            os.makedirs(os.path.dirname(dst), exist_ok=True)
+            cmd = [sys.executable, os.path.join(CODE, "src/score_replica.py"), "--home", HOME, "--ckpt", ck[0],
+                   "--rows", "all", "--K", K, "--topk", topk, "--temps", temps.replace("/", ","), "--bs", "128",
+                   "--seed", "1", "--out", dst] + (["--base", "tiny", "--limit", str(CFG["smoke"])] if CFG.get("smoke") else [])
+            with open(os.path.join(W, f"gpu{gi}.log"), "a") as lg:
+                r = subprocess.run(cmd, env=dict(env, CUDA_VISIBLE_DEVICES=str(gi), DEV=DEV, LM_HOME=HOME),
+                                   stdout=lg, stderr=subprocess.STDOUT)
+            codes[item] = r.returncode
+            say(f"gpu{gi}: {item} exit {r.returncode}")
+            continue
         f, sd = (int(x) for x in item.split(":"))
         key = f"{f}:s{sd}"
         if not os.path.exists(os.path.join(OUT, f"det_{f}.pt")):
@@ -170,7 +183,8 @@ def main():
     ap.add_argument("--hours", type=float, default=9.0)
     ap.add_argument("--fill0", default="", help="after gpu0's folds: extra scoring passes 'fold:seed,fold:seed' with the "
                                                 "saved fold models (restored from inputs or trained earlier in the session)")
-    ap.add_argument("--fill1", default="", help="the same for gpu1")
+    ap.add_argument("--fill1", default="", help="the same for gpu1; an item 'replica:K:topk:t1/t2' scores every row with "
+                                                "the session's replica instead (src/score_replica.py -> rep/)")
     ap.add_argument("--fill-K", type=int, default=8, help="field orders per OOF row in a fill pass")
     ap.add_argument("--fill-K-test", type=int, default=4, help="field orders per test row in a fill pass")
     ap.add_argument("--fill-min", type=float, default=75, help="minutes a fill pass needs before the session deadline")
@@ -184,7 +198,7 @@ def main():
     ap.add_argument("--smoke", type=int, default=0, help="test builds (tiny model, few rows)")
     a = ap.parse_args()
     files = {rel: base64.b64encode((ROOT / rel).read_bytes()).decode()
-             for rel in ("third_party/megayak_lm/lm_member.py", "src/train_detective.py")}
+             for rel in ("third_party/megayak_lm/lm_member.py", "src/train_detective.py", "src/score_replica.py")}
     q = [[int(x) for x in s.split(",") if x != ""] for s in (a.gpu0, a.gpu1)]
     fills = [[x for x in s.split(",") if x] for s in (a.fill0, a.fill1)]
     cfg = dict(files=files, ckpt_name=a.ckpt_name, queues=q, epochs=a.epochs, bs=a.bs, lr=a.lr, K=a.K,
