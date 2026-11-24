@@ -1,0 +1,181 @@
+"""Target-last GPT-2 classifier ("the Detective", S6E10 1st-place write-up) on GReaT text.
+
+A row is written as the generator wrote it, in a fresh random field order, with the label last:
+    ", amount_usd is 61.16, card_type is Visa, ..., is_fraud is True"
+and the model predicts the label token. Init: a GReaT replica (distilgpt2 trained on the 20k original rows only, label
+anywhere: kernels/replica_llr or the n42 replica). Fine-tuned on a fold's training part with a 2-way loss on the label
+token (True vs False), for a FIXED number of epochs: nothing is chosen on the scored fold (the per-epoch probe on held-out
+rows is only logged). Score: the True-vs-False log-odds at the label position, one value per random field order.
+
+    python src/train_detective.py --replica <pt> --fold 0 --epochs 2 --K 8 --K-test 4 --out <dir>
+
+Outputs in <dir>: oof_<f>.npy [fold rows in train order, K] and test_<f>.npy [test rows, K_test] (log-odds), eval_<f>.json,
+det_<f>.pt (the fold model, so a later session can score again). Uses third_party/megayak_lm/lm_member.py for the token
+cache (cache_nat.npz) and the GPT-2 module; env LM_HOME holds the cache, DEV=cuda|cpu, BASE=distilgpt2.
+"""
+import argparse, json, os, sys, time
+from pathlib import Path
+
+import numpy as np
+
+ROOT = Path(__file__).resolve().parents[1]
+ap = argparse.ArgumentParser()
+ap.add_argument("--replica", required=True)
+ap.add_argument("--fold", required=True, help="0-4")
+ap.add_argument("--epochs", type=int, default=2)
+ap.add_argument("--bs", type=int, default=32)
+ap.add_argument("--lr", type=float, default=5e-5)
+ap.add_argument("--K", type=int, default=8, help="field orders per OOF row")
+ap.add_argument("--K-test", type=int, default=4, help="field orders per test row")
+ap.add_argument("--seed", type=int, default=42)
+ap.add_argument("--eval-n", type=int, default=20000, help="held-out negatives in the logged per-epoch probe (all positives)")
+ap.add_argument("--out", required=True)
+ap.add_argument("--smoke", type=int, default=0, help="rows per part, for a CPU test")
+ap.add_argument("--base", default=os.environ.get("BASE", "distilgpt2"))
+ap.add_argument("--deadline", type=float, default=float(os.environ.get("DEADLINE", 0) or 0), help="unix time: stop cleanly")
+a = ap.parse_args()
+os.environ.update(NATURAL="1", BASE=a.base)
+sys.path.insert(0, str(ROOT / "third_party/megayak_lm"))
+import torch  # noqa: E402
+import torch.nn.functional as F  # noqa: E402
+import lm_member as L  # noqa: E402
+from sklearn.metrics import roc_auc_score  # noqa: E402
+from sklearn.model_selection import StratifiedKFold  # noqa: E402
+
+dev, CUDA = L.dev, L.CUDA
+out = Path(a.out)
+out.mkdir(parents=True, exist_ok=True)
+
+
+def log(*x):
+    print(time.strftime("%m-%d %H:%M:%S"), f"[det f{a.fold}]", *x, flush=True)
+
+
+g = L.load_data()
+R = L.Rows(g)
+y = g["y"]
+ntr, nte, NC, LMAX = g["ntr"], g["nte"], g["NC"], L.LMAX
+labf = torch.as_tensor(g["LABF"], device=dev)                       # ", is_fraud is False|True" token ids (vocab ids)
+lab_tok = labf.gather(1, ((labf >= 0).sum(1) - 1)[:, None]).squeeze(1)  # the label word: [id False, id True]
+TL = g["T"] + 2
+
+
+def assemble_last(idx, lab, perm):
+    """Fields in `perm` order, then the label segment; returns inputs [B, T] and the position whose output predicts
+    the label word (the token before it)."""
+    B = idx.numel()
+    f = torch.cat([R.t[idx].long(), labf[lab][:, None, :]], 1)              # [B, NC+1, LMAX]
+    p = torch.cat([perm, torch.full((B, 1), NC, dtype=perm.dtype, device=dev)], 1)
+    seg = f.gather(1, p[:, :, None].expand(-1, -1, LMAX)).reshape(B, -1)
+    valid = seg >= 0
+    n_tok = valid.sum(1)
+    T = int(n_tok.max())
+    pos = torch.where(valid, valid.cumsum(1) - 1, torch.full_like(seg, T))
+    buf = torch.full((B, T + 1), g["PAD"], dtype=torch.long, device=dev)
+    buf.scatter_(1, pos, seg.clamp_min(0))
+    return buf[:, :T], n_tok - 2                                            # label word at n_tok-1, predicted at n_tok-2
+
+
+def logodds(m, idx, perm):
+    inp, at = assemble_last(idx, torch.zeros(idx.numel(), dtype=torch.long, device=dev), perm)
+    with torch.autocast(dev, dtype=L.AMP, enabled=CUDA):
+        h = m.hidden(inp)
+    hl = h[torch.arange(idx.numel(), device=dev), at].float()
+    w = m.wte.weight[lab_tok].float()                                     # [2, d]
+    z = hl @ w.T                                                          # [B, 2]: False, True
+    return z[:, 1] - z[:, 0]
+
+
+@torch.no_grad()
+def score(m, rows, K, seed, bs=256):
+    m.eval()
+    res = np.zeros((len(rows), K), np.float32)
+    srt = np.argsort(R.lens[rows], kind="stable")
+    rt = torch.as_tensor(rows[srt], device=dev)
+    gen = torch.Generator(device=dev)
+    for k in range(K):
+        gen.manual_seed(seed * 1000 + 500 + k)
+        o = torch.empty(len(rows), device=dev)
+        for s in range(0, len(rows), bs):
+            idx = rt[s:s + bs]
+            o[s:s + idx.numel()] = logodds(m, idx, R.perm(idx.numel(), gen))
+        res[srt, k] = o.float().cpu().numpy()
+    m.train()
+    return res
+
+
+folds = list(StratifiedKFold(5, shuffle=True, random_state=42).split(np.zeros(ntr), y[:ntr]))
+f = int(a.fold)
+tr, va = folds[f]
+fo = np.loadtxt(ROOT / "data/folds.csv", delimiter=",", skiprows=1, dtype=np.int64) if (ROOT / "data/folds.csv").exists() else None
+if fo is not None:
+    assert np.array_equal(np.flatnonzero(fo[:, 1] == f), va), "fold rows differ from data/folds.csv"
+te = np.arange(ntr, ntr + nte)
+rs = np.random.RandomState(a.seed + f)
+ev = np.r_[va[y[va] == 1], rs.choice(va[y[va] == 0], min(a.eval_n, int((y[va] == 0).sum())), replace=False)]
+if a.smoke:
+    tr, va, te = rs.choice(tr, a.smoke, replace=False), np.r_[va[y[va] == 1][:a.smoke // 4], va[y[va] == 0][:a.smoke]], te[:a.smoke]
+    ev = va
+m = L.load_lm(g, a.replica)
+ck = out / f"det_{f}.pt"
+state = out / f"det_{f}_state.pt"
+ydev = torch.as_tensor(np.maximum(y, 0), device=dev)
+start_ep = 0
+opt = torch.optim.AdamW(m.parameters(), lr=a.lr, weight_decay=0.0, fused=CUDA)
+scaler = torch.amp.GradScaler("cuda", enabled=CUDA and L.AMP == torch.float16)
+if state.exists():
+    st = torch.load(state, map_location=dev, weights_only=True)
+    m.load_state_dict(st["model"]); opt.load_state_dict(st["opt"]); scaler.load_state_dict(st["scaler"])
+    start_ep = int(st["epoch"]) + 1
+    log(f"resumed after epoch {start_ep}")
+per = len(tr) // a.bs
+total = per * a.epochs
+curve = json.loads((out / f"eval_{f}.json").read_text()) if (out / f"eval_{f}.json").exists() else {}
+torch.manual_seed(a.seed * 1000 + f)
+m.train()
+t0 = time.time()
+for ep in range(start_ep, a.epochs):
+    gen = torch.Generator(device=dev)
+    gen.manual_seed(a.seed * 1000 + 10 * f + ep)
+    bt, _ = R.batches(tr, a.bs, np.random.RandomState((a.seed * 1000 + 10 * f + ep) % 2**31))
+    run, seen = 0.0, 0
+    for s in range(per):
+        step = ep * per + s
+        for grp in opt.param_groups:
+            grp["lr"] = a.lr * min(1.0, (step + 1) / 100) * max(0.0, 1 - step / total)
+        idx = bt[s]
+        lab = ydev[idx]
+        inp, at = assemble_last(idx, lab, R.perm(idx.numel(), gen))
+        with torch.autocast(dev, dtype=L.AMP, enabled=CUDA):
+            h = m.hidden(inp)
+        hl = h[torch.arange(idx.numel(), device=dev), at].float()
+        z = hl @ m.wte.weight[lab_tok].float().T
+        loss = F.cross_entropy(z, lab)
+        scaler.scale(loss).backward()
+        scaler.unscale_(opt)
+        torch.nn.utils.clip_grad_norm_(m.parameters(), 1.0)
+        scaler.step(opt); scaler.update(); opt.zero_grad(set_to_none=True)
+        run += float(loss.detach()) if (s + 1) % 200 == 0 else 0.0
+        seen += idx.numel()
+        if (s + 1) % 2000 == 0:
+            log(f"ep {ep + 1}/{a.epochs} step {s + 1}/{per} loss {run / 10:.4f} {seen / (time.time() - t0):.0f} rows/s")
+            run = 0.0
+        if a.deadline and (s + 1) % 50 == 0 and time.time() > a.deadline:
+            log("deadline inside an epoch: the epoch restarts in the next session")
+            sys.exit(75)
+    torch.save({"model": m.state_dict(), "opt": opt.state_dict(), "scaler": scaler.state_dict(), "epoch": ep}, state)
+    e = score(m, ev, 2, a.seed)
+    curve[str(ep + 1)] = float(roc_auc_score(y[ev], e.mean(1)))
+    (out / f"eval_{f}.json").write_text(json.dumps(curve))
+    log(f"epoch {ep + 1}/{a.epochs} done, {(time.time() - t0) / 60:.1f} min; held-out probe (logged only) AUC {curve[str(ep + 1)]:.5f}")
+torch.save(m.state_dict(), ck)
+if not (out / f"oof_{f}.npy").exists():
+    o = score(m, va, a.K, a.seed)
+    np.save(out / f"oof_{f}.npy", o)
+    log(f"OOF fold {f}: AUC {roc_auc_score(y[va], o.mean(1)):.5f} (K {a.K}), {(time.time() - t0) / 60:.1f} min")
+if not (out / f"test_{f}.npy").exists():
+    np.save(out / f"test_{f}.npy", score(m, te, a.K_test, a.seed + 7))
+    log(f"test scored (K {a.K_test}), {(time.time() - t0) / 60:.1f} min")
+if state.exists():
+    state.unlink()
+log("done")
