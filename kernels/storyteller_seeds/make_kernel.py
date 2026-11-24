@@ -29,6 +29,13 @@ ap.add_argument("--fold", type=int, help="--gpu: the fold this kernel trains and
 ap.add_argument("--epochs", type=int, default=4)
 ap.add_argument("--k-oof", type=int, default=8)
 ap.add_argument("--k-test", type=int, default=4)
+ap.add_argument("--mode", default="target_first", choices=["target_first", "anywhere"],
+                help="TPU: anywhere = GReaT training (label at a random position); the notebook then also saves the "
+                     "same model read target-last (the S6E10 Detective)")
+ap.add_argument("--k-last", type=int, default=4, help="anywhere: field orders of the target-last readout")
+ap.add_argument("--dataset", action="append", default=[], help="extra dataset source (e.g. the CSVs for an account that "
+                                                                "has not joined the competition)")
+ap.add_argument("--no-competition", action="store_true", help="do not attach the competition (data from --dataset)")
 a = ap.parse_args()
 
 nb = json.load(open(os.path.join(HERE, "storyteller_tpu.ipynb"), encoding="utf-8"))
@@ -55,8 +62,11 @@ if a.gpu:
     ]
     slug = f"s6e11-storyteller-gpu-s{a.seed}-f{a.fold}"
 else:
-    subs = [(CFG_OLD, CFG_OLD.replace('"SEED": 2027', f'"SEED": {a.seed}'))]
-    slug = f"s6e11-storyteller-s{a.seed}"
+    new = CFG_OLD.replace('"SEED": 2027', f'"SEED": {a.seed}')
+    if a.mode == "anywhere":
+        new = new.replace('"MODE": "target_first"', '"MODE": "anywhere"').replace('"FIELD_K": 0', f'"FIELD_K": 0, "K_LAST": {a.k_last}')
+    subs = [(CFG_OLD, new)]
+    slug = f"s6e11-storyteller-s{a.seed}" + ("-any" if a.mode == "anywhere" else "")
 
 cells = [c for c in nb["cells"] if c["cell_type"] == "code"]
 for old, new in subs:
@@ -72,9 +82,9 @@ os.makedirs(kdir, exist_ok=True)
 json.dump(nb, open(os.path.join(kdir, f"{slug}.ipynb"), "w", encoding="utf-8"), indent=1)
 meta = {"id": f"{a.user}/{slug}", "title": slug, "code_file": f"{slug}.ipynb", "language": "python",
         "kernel_type": "notebook", "is_private": True, "enable_internet": True,
-        "dataset_sources": ["uditjain13/credit-card-fraud-detection-2026"],
+        "dataset_sources": ["uditjain13/credit-card-fraud-detection-2026"] + a.dataset,
         "kernel_sources": ["mojjeed/s6e11-k9-gpt-2-storyteller-tpu"],
-        "competition_sources": ["playground-series-s6e11"], "model_sources": []}
+        "competition_sources": [] if a.no_competition else ["playground-series-s6e11"], "model_sources": []}
 if a.gpu:
     meta.update(enable_gpu=True, enable_tpu=False, machine_shape="NvidiaTeslaT4")
 else:
