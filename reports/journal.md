@@ -329,3 +329,24 @@ spline-logistic member, then hill-climb blend.
 - Seed bag (backlog #41) dropped: the TPU push queued. The 2x T4 port (fp16 + loss scale; remat after an OOM at 20.6
   GiB) trained at 11.5k tok/s vs ~717k on the v5e-8, so one fold of 4 epochs would need ~11.7h. Stopped after ~40 min.
   Generator: kernels/storyteller_seeds/make_kernel.py. Finals stay 0135 + 0110.
+
+
+### 2026-11-24 — Goal: top 3 on the private LB. Leaderboard read, then the two LM readings the stack lacks
+
+- Public LB 11-24: rank 501 / 2,949 at 0.95331 (0135). The top is 0.97051, and 7 teams score 0.960-0.971, against 0.9558
+  for rank 10 one day earlier. "Sean Lee" scores 0.96474 with 1 submission. Two of the top 10 are [Deleted] accounts with
+  10 submissions each, and several teams have consecutive ids (17430005 / 17430007, 17425461 / 17425751 / 17425892).
+  This is public-label probing, partly multi-account, and it says nothing about private. The best public notebooks
+  are board-model files at 0.95569 (LB-fit). The user restated the goal: the private LB, no public fitting.
+- Synthetic frauds copy no value pairs from the 339 original frauds: real pair-match rates equal the shuffled control
+  (1e-4 to 2e-3), within each class too. The generator copies single values only.
+- Two untested readings of the generator, both from the S6E10 winner's write-up (work/s6e10_1st.txt):
+  - **replica LLR** (studies/replica_llr): the n42 GReaT replica, distilgpt2 trained on the original rows only and
+    never shown a synthetic label. Its log q(x | y) at the generator's T ~ 0.7, as an honest OOF member without folds.
+    A CPU fold-0 screen is running (all positives + 10k negatives, 2 orders). The values-only variant drops the
+    column-name tokens; they sum to log(24!), i.e. the replica's field-order choice is ~uniform.
+  - **Detective** (studies/detective): a target-last GPT-2 classifier. In S6E10 it "reads the same row in the opposite
+    direction" and stacks with the Storyteller. Own version: label-last training, 2-way loss, replica init, 2 epochs.
+    The TPU notebook's "anywhere" mode adds the winner's exact Detective (GReaT training read target-last).
+- Gates and decision rules are fixed in both READMEs before any result. Kernels for dangvudinh (2x T4 / TPU v5e-8) are
+  built and dry-run locally. They wait for the account switch.
