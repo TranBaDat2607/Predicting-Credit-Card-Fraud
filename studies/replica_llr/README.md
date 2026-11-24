@@ -28,6 +28,9 @@ Promote to the full GPU run (all train + test rows, K = 8, dangvudinh 2x T4) if 
 - 11-24 20:10 (+07), before any screen number: the full GPU run was pushed without waiting for the CPU screen. The user
   asked that experiments run on GPU first. dangvudinh runs two GPU sessions at once and its 25 h of quota expire on 11-28,
   so the gate no longer saves anything. The screen stays a diagnostic. The full-run rule below decides.
+- 11-24 20:35: the CPU screen was stopped at the user's request, 0.8 of the way through its first order. It saved no
+  result (it saves once per finished order), so no number was ever read. The GPU run covers fold 0 with every row and
+  8 orders.
 - The other temperatures and the values-only variant ("v": no column-name tokens, i.e. a uniform field-order prior) are
   diagnostics. If one of them is chosen for the full run, that choice was made on fold 0, so only folds 1-4 count as
   evidence for it.
