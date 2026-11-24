@@ -40,4 +40,38 @@ gain is > 0 with >= 4/5 folds up; inconclusive if it is positive but under 2 SE;
 
 ## Results
 
-(pending)
+**Full run** (`kernels/replica_llr/s6e11-replica-llr-n42`, dangvudinh 2x T4, 4.38 GPU-h, 11-24): every train and
+test row, K = 8 field orders, T in {1.0, 0.7, 0.55}, with and without the column-name tokens.
+
+- Member 0136 (pre-registered T = 0.7, LSE over orders): single AUC 0.93690, folds 0.93529 / 0.93765 / 0.94234 /
+  0.93677 / 0.93244. Test mean LLR -2.077 vs train -2.073: no train/test shift.
+- On the stack (pre-registered rule: keep if mean gain > 0 with >= 4/5 folds up; inconclusive if positive but under 2 SE):
+
+| stack | CV | gain vs parent | folds up | paired t | with seed noise | decision |
+|---|---|---|---|---|---|---|
+| 0137 = 0109 + 0136 | 0.95252 | +1.44u | 4/5 | 1.48 | z 0.35 | inconclusive |
+| 0138 = 0135 + 0136 | 0.95257 | +1.35u | 4/5 | 1.25 | z 0.34 | inconclusive |
+
+- The other variants (diagnostics, single AUC, all five folds): every one lands at 0.9362-0.9374. The highest is
+  T = 1.0 without the name tokens (LSE 0.93739), +0.0005 over the primary, so the T = 0.7 choice was not unlucky.
+
+| variant | LSE over 8 orders | mean over orders | 1 order |
+|---|---|---|---|
+| T 0.55 | 0.93624 | 0.93700 | 0.93391 |
+| T 0.55, values only | 0.93684 | 0.93702 | 0.93407 |
+| **T 0.7 (primary)** | **0.93690** | 0.93706 | 0.93400 |
+| T 0.7, values only | 0.93718 | 0.93709 | 0.93416 |
+| T 1.0 | 0.93728 | 0.93709 | 0.93398 |
+| T 1.0, values only | 0.93739 | 0.93712 | 0.93415 |
+
+**Conclusion.** The replica's likelihood ratio is a real signal on its own (0.937 with no synthetic label), but the
+stack already holds almost all of it: +1.4u on either stack, under 2 SE. This matches the S6E10 lesson: a generator
+replica is not enough, and the members learned from the synthetic rows already estimate q(x | y) better. Closed:
+backlog #42, inconclusive.
+
+**Top-50 fill (fixed 11-25, before any result).** GPU 1 of the acc4 fold-4 session (`kernels/detective/s6e11-detany-f4`,
+after Detective fold 4) scores every row again with 4 new orders (seed 1), T 1.0 / 0.7, adding top-50 truncation (HF's
+`generate` default; tokens outside the replica's top 50 get log q = -30). The question is whether the generator's
+truncation carries a signal the untruncated LLR lacks. It is tested like the primary: the T = 0.7 top-50 LLR (LSE over
+4 orders) is stack_plus'd onto 0109. Keep if the mean gain > 0 with >= 4/5 folds up; inconclusive if positive but under
+2 SE; discard otherwise.

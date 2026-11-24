@@ -769,5 +769,42 @@
   "full_gain": null,
   "created": "2026-11-23T03:33:21",
   "updated": "2026-11-23T12:56:31"
+ },
+ {
+  "id": 42,
+  "idea": "Replica LLR member: log q(x|y) under a GReaT replica trained on the 20k original rows only (no synthetic label, honest OOF without folds), several sampling temperatures, LSE over field orders; studies/replica_llr",
+  "evidence": "backlog #31 result: 'Replica LLR not run'; generator T 0.68-0.73 (studies/deep_mining); S6E10 1st place used the replica only as init (work/s6e10_1st.txt)",
+  "source": "prior-art",
+  "gain": 3.0,
+  "prob": 0.15,
+  "cost": 2.0,
+  "gpu_hours": 5.0,
+  "status": "done",
+  "first_experiment": "kernels/replica_llr/s6e11-replica-llr-n42 (dangvudinh 2x T4, all rows, K 8), then studies/replica_llr/assemble.py + stack_plus.py onto 0109",
+  "exp_ids": [
+   "0137_stack-0109-replica"
+  ],
+  "result": "inconclusive: replica LLR 0136 (single AUC 0.93690, no synthetic label) adds +1.44u to 0109 (0137) and +1.35u to 0135 (0138), 4/5 folds each, t 1.48 / 1.25. All 6 variants single 0.936-0.937. studies/replica_llr",
+  "screen_gain": null,
+  "full_gain": 1.44e-05,
+  "created": "2026-11-24T21:17:41",
+  "updated": "2026-11-25T06:00:57"
+ },
+ {
+  "id": 43,
+  "idea": "Detective: target-last GPT-2 classifier on GReaT text (label last, 2-way loss at the label token, replica init, 2 fixed epochs); the stack has only target-first LMs; studies/detective",
+  "evidence": "S6E10 1st place: Detective ~0.961 vs Storyteller 0.9624, 'make different errors and stack nicely' (work/s6e10_1st.txt)",
+  "source": "prior-art",
+  "gain": 2.0,
+  "prob": 0.2,
+  "cost": 2.0,
+  "gpu_hours": 14.0,
+  "status": "running",
+  "first_experiment": "kernels/detective/s6e11-detective-f01 (folds 0-1), fold screen; folds 2-4 if the mean gain > 0",
+  "exp_ids": [],
+  "result": "",
+  "screen_gain": null,
+  "full_gain": null,
+  "created": "2026-11-24T21:17:41"
  }
 ]
