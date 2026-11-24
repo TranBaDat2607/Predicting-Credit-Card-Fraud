@@ -22,6 +22,7 @@ ap.add_argument("--name", default="detective")
 ap.add_argument("--parent", default="0109_stack-0052-nn3")
 ap.add_argument("--notes", default="")
 ap.add_argument("--preview", action="store_true")
+ap.add_argument("--K", type=int, default=0, help="OOF orders per row (default: the fewest any fold has)")
 a = ap.parse_args()
 t0 = time.time()
 y = pd.read_csv(os.path.join(ROOT, "data/train.csv"), usecols=["is_fraud"]).is_fraud.to_numpy().astype(int)
@@ -29,21 +30,38 @@ folds = pd.read_csv(os.path.join(ROOT, "data/folds.csv"))["fold"].to_numpy()
 dirs = sorted({d for pat in a.dirs for d in glob.glob(pat)})
 oof = np.full(len(y), np.nan)
 tests, scores, Ks = [], [], []
+def orders(kind, f):
+    """the main pass, then extra passes (<kind>_<f>_s<seed>.npy) in seed order; one file per name across dirs"""
+    names = {}
+    for d in dirs:
+        for p in [os.path.join(d, f"{kind}_{f}.npy")] + sorted(glob.glob(os.path.join(d, f"{kind}_{f}_s*.npy")),
+                                                               key=lambda q: int(q.rsplit("_s", 1)[1][:-4])):
+            if os.path.exists(p):
+                names.setdefault(os.path.basename(p), p)
+    if f"{kind}_{f}.npy" not in names:
+        return None
+    first = names.pop(f"{kind}_{f}.npy")
+    return np.concatenate([np.load(first).astype(np.float64)] + [np.load(p).astype(np.float64) for p in names.values()], 1)
+
+
+raw = {f: (orders("oof", f), orders("test", f)) for f in range(5)}
+Kmin = min([o.shape[1] for o, _ in raw.values() if o is not None] or [0])
+K = a.K or Kmin
+Kt = min([t.shape[1] for _, t in raw.values() if t is not None] or [0])
 for f in range(5):
-    fo = [os.path.join(d, f"oof_{f}.npy") for d in dirs if os.path.exists(os.path.join(d, f"oof_{f}.npy"))]
-    ft = [os.path.join(d, f"test_{f}.npy") for d in dirs if os.path.exists(os.path.join(d, f"test_{f}.npy"))]
-    if not fo:
+    o, t = raw[f]
+    if o is None:
         print(f"fold {f}: not there yet")
         continue
-    o = np.load(fo[0]).astype(np.float64)
     va = np.flatnonzero(folds == f)
     assert o.shape[0] == len(va), (f, o.shape, len(va))
-    oof[va] = o.mean(1)
+    oof[va] = o[:, :K].mean(1)
     scores.append(roc_auc_score(y[va], oof[va]))
-    Ks.append(o.shape[1])
-    if ft:
-        tests.append(np.load(ft[0]).astype(np.float64).mean(1))
-    print(f"fold {f}: AUC {scores[-1]:.5f} ({o.shape[1]} orders){'' if ft else ' (no test yet)'}  {fo[0]}")
+    Ks.append(min(K, o.shape[1]))
+    curve = " ".join(f"K{k} {roc_auc_score(y[va], o[:, :k].mean(1)):.5f}" for k in (1, 2, 4, 8, 16, 32) if k <= o.shape[1])
+    if t is not None:
+        tests.append(t[:, :Kt].mean(1))
+    print(f"fold {f}: AUC {scores[-1]:.5f} (first {Ks[-1]} of {o.shape[1]} orders; {curve}){'' if t is not None else ' (no test yet)'}")
 done = ~np.isnan(oof)
 if a.preview or not done.all():
     np.save(os.path.join(ROOT, "work/detective_partial_oof.npy"), oof)
@@ -55,7 +73,7 @@ from kgkit.experiment import Ledger  # noqa: E402
 rec = Ledger().log(
     a.name, cv, fold_scores=scores, model="gpt2_target_last_classifier",
     params={"base": "distilgpt2", "init": "n42 GReaT replica (original rows, label anywhere)", "epochs": 2, "batch": 32,
-            "lr": 5e-5, "loss": "2-way at the label position", "orders_oof": Ks, "orders_test": 4, "amp": "float16"},
+            "lr": 5e-5, "loss": "2-way at the label position", "orders_oof": Ks, "orders_test": Kt, "amp": "float16"},
     features=["all raw columns as GReaT text, random field order, label last"], notes=a.notes,
     oof=oof, test_pred=np.mean(tests, 0), parent=a.parent, runtime_s=round(time.time() - t0, 1),
     tags=["lm", "detective", "gpu"])

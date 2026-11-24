@@ -33,6 +33,8 @@ ap.add_argument("--out", required=True)
 ap.add_argument("--smoke", type=int, default=0, help="rows per part, for a CPU test")
 ap.add_argument("--base", default=os.environ.get("BASE", "distilgpt2"))
 ap.add_argument("--deadline", type=float, default=float(os.environ.get("DEADLINE", 0) or 0), help="unix time: stop cleanly")
+ap.add_argument("--score-only", type=int, default=0, help="seed of an extra scoring pass with the saved fold model "
+                "det_<f>.pt (no training): writes oof_<f>_s<seed>.npy [K orders] and test_<f>_s<seed>.npy [K-test orders]")
 a = ap.parse_args()
 os.environ.update(NATURAL="1", BASE=a.base)
 sys.path.insert(0, str(ROOT / "third_party/megayak_lm"))
@@ -118,6 +120,20 @@ if a.smoke:
     ev = va
 m = L.load_lm(g, a.replica)
 ck = out / f"det_{f}.pt"
+if a.score_only:                                                        # extra field orders from the saved fold model
+    assert a.score_only not in (a.seed, a.seed - 7) and a.score_only != a.seed + 7, "these orders were already scored"
+    m.load_state_dict(torch.load(ck, map_location=dev, weights_only=True))
+    tag = f"_s{a.score_only}"
+    t0 = time.time()
+    if not (out / f"oof_{f}{tag}.npy").exists():
+        o = score(m, va, a.K, a.score_only)
+        np.save(out / f"oof_{f}{tag}.npy", o)
+        log(f"extra OOF orders (seed {a.score_only}): AUC {roc_auc_score(y[va], o.mean(1)):.5f} (K {a.K}), {(time.time() - t0) / 60:.1f} min")
+    if a.K_test and not (out / f"test_{f}{tag}.npy").exists():
+        np.save(out / f"test_{f}{tag}.npy", score(m, te, a.K_test, a.score_only + 7))
+        log(f"extra test orders (seed {a.score_only}, K {a.K_test}), {(time.time() - t0) / 60:.1f} min")
+    log("done")
+    sys.exit(0)
 state = out / f"det_{f}_state.pt"
 ydev = torch.as_tensor(np.maximum(y, 0), device=dev)
 start_ep = 0
