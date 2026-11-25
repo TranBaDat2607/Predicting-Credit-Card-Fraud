@@ -150,8 +150,8 @@ averaged the total. The prior is low, because the bag showed that a better repli
 
 **Run.** `kernels/replica_llr/s6e11-replica-field` (dangvudinh 2x T4, cap 2.2 h, inside the 2.5 h left before the
 11-28 reset): replica r42, every train + test row, 2 field orders (order seed 3), T 0.7, no truncation,
-`src/score_replica.py --per-field` (each field's ", col is value" tokens; the sums add up to the row's total exactly,
-checked on 48 rows).
+`src/score_replica.py --per-field` (each field's ", col is value" tokens. The 24 sums equal the row's total minus the
+END token; the 48-row check printed 3 decimals, where END rounds to 0).
 
 **Member (primary).** Per-field LLR = mean over the 2 orders of log q(field | ..., True) − log q(field | ..., False),
 24 columns, standardized inside each training part. An L2 logistic regression (C = 1, fixed) is fitted on the 4
@@ -161,3 +161,20 @@ training folds and predicts the held-out fold. Test = mean of the 5 fold models'
 the user about the finals, if the mean gain > 0 with >= 4/5 folds up and fold-paired t >= 2. Inconclusive if it is
 positive but under that; discard otherwise. Diagnostics: the member's single AUC against the same 2 orders' total
 LLR, the fitted per-field weights, and the 24 columns as a group on 0152 (`member_probe.py`).
+
+**Per-field result** (`kernels/replica_llr/s6e11-replica-field`, dangvudinh 2x T4, 1.11 GPU-h at 255-275 rows/s per
+GPU; `studies/replica_llr/field_member.py`, logs `work/logs/replica_field_preview.log`, `work/logs/replica_field_probe.log`):
+
+- The END token, left out of the fields, is ~0 on almost every row (|log q| median 2.4e-6, 99.9% 6.8e-4; on ~0.05% of
+  rows the replica expected more tokens, up to 10 nats as a two-order mean). Its LLR alone scores 0.5011: no signal.
+- Single fields: merchant_risk_score 0.734, cvv_retry_count 0.729, velocity_score 0.693, auth_method 0.687 alone.
+- **Member 0161** (in-fold logistic over the 24 field LLRs): **0.94081**, against 0.93582 for the same 2 orders' total
+  LLR (+499u, 5/5 folds) and 0.93690 for 0136 (12 orders). The fitted weights per unit of LLR follow the hypothesis.
+  Categorical and low-cardinality fields get ~1 (merchant_category +1.85, customer_age +1.71, prior_disputes +1.19,
+  auth_method +1.17). The numeric fields with many digit tokens are down-weighted: account_balance_usd 0.67,
+  amount_usd 0.48, card_type 0.46, card_age_months 0.44, device_type 0.40, day_of_week 0.31.
+- **0162 = 0152 + 0161: +0.27u vs 0152** (4/5 folds, fold-paired t 1.19, P(better) 0.53 with seed noise).
+  **Inconclusive** under the rule; the finals stay. The 24 raw columns as a group cost −8.72 ± 2.53u (0/5).
+- The member is +0.005 better alone and adds +0.3u to the stack, the same pattern as the bag. The field weights
+  correct the replica toward what the raw-feature members of the pool already model. **Every form of the replica
+  tried (total, bag, top-50, per-field) is saturated in 0152.**

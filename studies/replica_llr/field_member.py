@@ -50,7 +50,11 @@ ll[idx] = np.concatenate([p["ll_" + key][:, :K] for p in parts]).astype(np.float
 F = pf[:, 1] - pf[:, 0]                                         # [n, NC] per-field LLR, mean over orders
 tot_mean = (ll[:, :, 1] - ll[:, :, 0]).mean(1)                  # = F.sum(1)
 tot_lse = logsumexp(ll[:, :, 1], 1) - logsumexp(ll[:, :, 0], 1)
-assert np.allclose(F.sum(1), tot_mean, atol=1e-3), np.abs(F.sum(1) - tot_mean).max()
+# the fields leave out only the END token: log q(END | ...) is ~0 after the 24th field on almost every row
+end = np.abs(pf.sum(2) - ll.mean(1))                            # [n, 2], per label, mean over orders
+assert np.median(end) < 1e-3 and np.quantile(end, 0.99) < 1e-2, np.quantile(end, [0.5, 0.99])
+print(f"END token (left out of the fields): |log q| median {np.median(end):.1e}, 99.9% {np.quantile(end, 0.999):.1e}, "
+      f"max {end.max():.2f}; END-LLR AUC alone {roc_auc_score(y, (tot_mean - F.sum(1))[:ntr]):.4f}", flush=True)
 NC = F.shape[1]
 names = [c for c in cols if c not in ("id", "is_fraud")]
 names = names if len(names) == NC else [f"f{j}" for j in range(NC)]

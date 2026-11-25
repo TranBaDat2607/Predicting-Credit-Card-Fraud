@@ -409,3 +409,10 @@ spline-logistic member, then hill-climb blend.
   trust CV". Hot notebooks are public-board fusions (0.9557-0.9569). New public OOF banks since 11-23: xiffly (11
   BPE-token XGB/CatBoost models on another split, F ~1), next2060 (GLM-boost, RealMLP), bizziberri (digit-TE trees,
   GLM). megayak's LM update adds only a fold-0 GPT-2 medium run.
+- **Fresh outer split recheck** (studies/finals_hedge, backlog #46): with the stack's outer CV on SKF seed 7, 0052 ->
+  0109 +7.26u (5/5), 0109 -> 0135 +5.06u (4/5), 0135 -> 0152 +4.16u (4/5), against +7.2 / +4.8 / +6.0u on our folds.
+  The finals' additions hold.
+- **Per-field replica LLR (#47): inconclusive** (studies/replica_llr). dangvudinh 1.11 GPU-h (its last hours before the
+  11-28 reset). An in-fold logistic over the replica's 24 per-field LLRs (0161) scores 0.94081 alone, +499u over the
+  same orders' total. Numeric fields get weights 0.4-0.7, categorical ~1-1.9. In 0152 it adds +0.27u (0162, 4/5, t 1.19).
+  Every replica form is saturated in the stack. Finals unchanged.
