@@ -75,3 +75,10 @@ after Detective fold 4) scores every row again with 4 new orders (seed 1), T 1.0
 truncation carries a signal the untruncated LLR lacks. It is tested like the primary: the T = 0.7 top-50 LLR (LSE over
 4 orders) is stack_plus'd onto 0109. Keep if the mean gain > 0 with >= 4/5 folds up; inconclusive if positive but under
 2 SE; discard otherwise.
+- 11-25 12:00 (+07), before any result: the fill ran on the CPU. `src/score_replica.py` defaulted to `--dev cpu` and
+  the Detective kernel's fill command did not pass `--dev`, so it scored 3.3 rows/s (~300 h for the pass). It saves
+  after each finished order, so it saved nothing. It also holds the session open until its 10 h cap; Kaggle keeps the
+  files already written, so Detective and anywhere fold 4 are not affected. Fixed: the scorer takes `$DEV`, and the
+  fill passes `--dev` and stops at the session deadline. The same spec (every row, 4 orders, seed 1, T 1.0 / 0.7,
+  top-50, bs 128) runs as its own kernel, `kernels/replica_llr/s6e11-replica-top50` (dangvudinh 2x T4, one half of
+  the rows per GPU). Test and decision rule unchanged.

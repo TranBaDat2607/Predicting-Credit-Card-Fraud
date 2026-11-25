@@ -114,11 +114,18 @@ def worker(gi, folds):
             os.makedirs(os.path.dirname(dst), exist_ok=True)
             cmd = [sys.executable, os.path.join(CODE, "src/score_replica.py"), "--home", HOME, "--ckpt", ck[0],
                    "--rows", "all", "--K", K, "--topk", topk, "--temps", temps.replace("/", ","), "--bs", "128",
-                   "--seed", "1", "--out", dst] + (["--base", "tiny", "--limit", str(CFG["smoke"])] if CFG.get("smoke") else [])
+                   "--seed", "1", "--out", dst, "--dev", DEV, "--threads", "2"] + (
+                       ["--base", "tiny", "--limit", str(CFG["smoke"])] if CFG.get("smoke") else [])
+            if time.time() > DEADLINE - CFG["fill_min"] * 60:
+                codes[item] = "not started (deadline)"
+                continue
             with open(os.path.join(W, f"gpu{gi}.log"), "a") as lg:
-                r = subprocess.run(cmd, env=dict(env, CUDA_VISIBLE_DEVICES=str(gi), DEV=DEV, LM_HOME=HOME),
-                                   stdout=lg, stderr=subprocess.STDOUT)
-            codes[item] = r.returncode
+                try:   # the scorer saves after every finished order, so a stop at the deadline keeps those
+                    r = subprocess.run(cmd, env=dict(env, CUDA_VISIBLE_DEVICES=str(gi), DEV=DEV, LM_HOME=HOME),
+                                       stdout=lg, stderr=subprocess.STDOUT, timeout=max(60.0, DEADLINE - time.time()))
+                    codes[item] = r.returncode
+                except subprocess.TimeoutExpired:
+                    codes[item] = "stopped at the deadline"
             say(f"gpu{gi}: {item} exit {r.returncode}")
             continue
         f, sd = (int(x) for x in item.split(":"))
