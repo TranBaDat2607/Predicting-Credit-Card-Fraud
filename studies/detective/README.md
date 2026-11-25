@@ -128,7 +128,7 @@ one of them. Inside 0152 the Detective adds little: the anywhere model's label-l
 what it brings. A second Detective seed is not worth GPU time. The replica, the cheapest family to retrain, carries
 the largest share.
 
-## Semi-supervised anywhere LM (fixed 11-26 02:40 +07, before any run)
+## Semi-supervised anywhere LM (fixed 11-26 01:32 +07 in commit dc6ebb9, before any run)
 
 **Why.** The anywhere LM (0147/0148) learns the generator's rows with the label as one more field. Its held-out probe
 still rises at epoch 8 on every fold (+3 to +4e-4 from epoch 6 to 8), so it is short of data or steps. 440k rows per fold
