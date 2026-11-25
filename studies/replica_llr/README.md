@@ -82,3 +82,21 @@ truncation carries a signal the untruncated LLR lacks. It is tested like the pri
   fill passes `--dev` and stops at the session deadline. The same spec (every row, 4 orders, seed 1, T 1.0 / 0.7,
   top-50, bs 128) runs as its own kernel, `kernels/replica_llr/s6e11-replica-top50` (dangvudinh 2x T4, one half of
   the rows per GPU). Test and decision rule unchanged.
+
+**Top-50 result** (`kernels/replica_llr/s6e11-replica-top50`, dangvudinh 2x T4, 2.38 GPU-h; `work/replica_top50/diag.py`,
+`work/logs/replica_top50_diag.log`):
+
+| variant (4 orders, seed 1) | LSE over orders | mean over orders | 1 order |
+|---|---|---|---|
+| T 0.7 | 0.93638 | 0.93676 | 0.93356 |
+| **T 0.7, top-50 (pre-registered)** | **0.87345** | 0.81845 | 0.85405 |
+| T 1.0, top-50 | 0.87360 | 0.80637 | 0.85418 |
+
+- The replica's top 50 misses a token that the real row contains on 74-79% of orders: 1.2-1.4 tokens per row, under
+  either label. The rows' tokens did come from the generator's top 50, so the replica's top-50 set does not match the
+  generator's. The −30 floor turns those misses into noise.
+- The miss counts differ by label in the right direction: frauds miss more tokens under "False", non-frauds under
+  "True". The miss-count difference alone scores 0.683, but the stack gets nothing from it.
+- **0145 = 0109 + 0144: −0.12u vs 0109** (2/5 folds, t −0.41) and −1.56u vs 0137, which adds the untruncated
+  replica (1/5 folds, t −1.93). **Discard** under the pre-registered rule. Truncation adds no signal on top of the
+  untruncated LLR.

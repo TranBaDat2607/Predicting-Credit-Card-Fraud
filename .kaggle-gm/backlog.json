@@ -784,11 +784,11 @@
   "exp_ids": [
    "0137_stack-0109-replica"
   ],
-  "result": "inconclusive: replica LLR 0136 (single AUC 0.93690, no synthetic label) adds +1.44u to 0109 (0137) and +1.35u to 0135 (0138), 4/5 folds each, t 1.48 / 1.25. All 6 variants single 0.936-0.937. studies/replica_llr",
+  "result": "inconclusive: replica LLR 0136 (single AUC 0.93690, no synthetic label) adds +1.44u to 0109 (0137) and +1.35u to 0135 (0138), 4/5 folds each, t 1.48 / 1.25. All 6 variants single 0.936-0.937. Top-50 truncation (pre-registered, 0144/0145): discard, -0.12u on 0109, -1.56u vs 0137. studies/replica_llr",
   "screen_gain": null,
   "full_gain": 1.44e-05,
   "created": "2026-11-24T21:17:41",
-  "updated": "2026-11-25T06:00:57"
+  "updated": "2026-11-25T14:25:45"
  },
  {
   "id": 43,
