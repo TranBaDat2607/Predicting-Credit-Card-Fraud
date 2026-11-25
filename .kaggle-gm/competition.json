@@ -11,8 +11,11 @@
   "gpu": "",
   "daily_submissions": 10,
   "final_submissions": 2,
-  "final_picks": [],
-  "final_picks_confirmed": "",
+  "final_picks": [
+    "0153_hedge-0152-widelm",
+    "0152_stack-0135-lm5"
+  ],
+  "final_picks_confirmed": "2026-11-25 10:21 UTC",
   "deadline": "2026-11-30",
   "team_merger_deadline": "2026-11-30",
   "external_data_allowed": "yes",
