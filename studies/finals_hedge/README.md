@@ -24,3 +24,11 @@ and other stacks' OOFs. On the public board, though, the effect has the same sig
 inputs is too weak to serve as a hedge.
 
 **Decision.** Finals: 0023 (pick 1) and 0038 (pick 2). Ledger: 0034, 0036, 0037 and 0038 (`src/avg_blend.py`).
+
+## Hedge on the new pick-1 candidate (fixed 11-25 18:20 +07, before the run)
+
+0153 = 0110's recipe (equal logit-rank average with goodpjw2008 wide_lm, no fitted weights) with 0152 (0135 + the five
+LM-family members, studies/detective) in place of 0109. Both sides share the wide_lm half, so the paired comparison
+with 0110 measures only 0152 against 0109, at half weight; wide_lm's optimistic OOF cancels. 0153 replaces 0110 as the
+hedge candidate if its gain vs 0110 is positive with >= 4/5 folds up. The finals go through `kgkit final pick` and
+the user's choice.

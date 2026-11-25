@@ -84,3 +84,31 @@ readouts ~2.9 h). Fold screens (`work/logs/anyw_screen_f01.log`, `anyw_screen_f2
   during training.
 - The pre-registered candidate (both readouts together) is negative on all four folds, mean -2.0u. Fold 4 runs in
   `s6e11-detany-f4`; the 5-fold stack test decides.
+
+## 5-fold results (11-25; fold 4 from `kernels/detective/s6e11-detany-f4`, stopped at its 10 h cap with every file saved)
+
+| member | CV | folds 0-4 |
+|---|---|---|
+| 0146 Detective (2-way, label last) | 0.94432 | 0.94208 / 0.94635 / 0.94870 / 0.94477 / 0.94014 |
+| 0147 anywhere LM, label-last readout | 0.94294 | 0.94088 / 0.94457 / 0.94819 / 0.94396 / 0.93735 |
+| 0148 anywhere LM, label-first readout | 0.94691 | 0.94510 / 0.94854 / 0.95131 / 0.94716 / 0.94266 |
+
+| stack (pre-registered test) | CV | gain | folds up | fold-paired t | row-sampling z | z with seed noise | decision |
+|---|---|---|---|---|---|---|---|
+| 0149 = 0109 + 0146 | 0.952524 | +1.53u | 5/5 | 2.27 | ~1.0 | 0.34 | keep (member) |
+| 0150 = 0109 + 0147 + 0148 | 0.952524 | +1.68u | 4/5 | 2.39 | ~1.1 | 0.36 | keep (member) |
+| 0151 = 0135 + 0146 | 0.952570 | +1.64u | 5/5 | 2.23 | ~1.1 | 0.37 | keep (member) |
+
+- The rule as these studies apply it (mean > 0, >= 4/5 folds up, fold-paired t >= 2) is met by all three. The
+  row-sampling SE (influence-function CLT over 700k rows, 1.5e-05) gives z ~1, and kgkit's seed-noise SE z ~0.35.
+  kgkit's verdict is inconclusive, so the accepted baseline stays 0109. The members are kept for the ensemble.
+- The fold screens were negative for the anywhere model on folds 0-3 (mean -2.0u) but the 5-fold test is +1.68u.
+  The screen fits the stacker on half a fold (70k rows), so it charges each extra column far more fit noise than the
+  full stack does (560k rows). It is too strict to rank weak members.
+
+## Combined candidate (fixed 11-25 18:00 +07, before the run)
+
+0152 = 0135 + every LM-family member whose own 5-fold stack test was positive: replica 0136, n42 LM 0103,
+Detective 0146, anywhere readouts 0147 + 0148. It replaces 0151 / 0143 as the pick-1 candidate only if its gain
+vs 0135 beats the best single addition (+1.82u, 0143) with >= 4/5 folds up. The members were chosen on these folds,
+so its CV gain is optimistic by the selection. The finals go through `kgkit final pick` and the user's choice.

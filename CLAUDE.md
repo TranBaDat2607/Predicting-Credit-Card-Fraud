@@ -78,10 +78,12 @@ which loads only when opened; results go in `python -m kgkit ledger decide` and 
 - Plan: endgame, finals fixed. Reference = **0109** = 0052's C-bag recipe (exact-Newton logistic fits at 5 C over 0023's
   pool) + public PyTabKit NN members 0106-0108: CV 0.95251, +7.2u vs 0052 5/5, public 0.95309
   (studies/public_members_scout). Full-pool stack-recipe "gains" (0048-0099) were weight on the leaky wide_lm.
-- Finals: **0135 + 0110** (0135 = 0109 + public Storyteller GPT-2 0133/0134, CV 0.95255, public 0.95331; 0110 = 50/50
-  logit-rank of 0109 and wide_lm, CV 0.95257, public 0.95316). Chosen 11-23 (`kgkit final pick`). The user selected them on
-  the website, but the API's selected group read empty (11-23); they are also the top-2-public auto-pick. Fallback 0052 + 0099.
-- Every backlog idea is closed. Within noise of the stack: own LMs, AO-ARM, masking/recon, MLP, GLM-boost, BPE keys,
+- Finals: **0135 + 0110** selected on the website (11-23). New candidates 11-25, pending submission from main and
+  the user's choice: **0152** = 0135 + five LM-family members (replica 0136, n42 LM 0103, Detective 0146, anywhere LM
+  0147/0148): CV 0.952613, +6.0u vs 0135, 4/5, P(better) 0.89 (studies/detective). **0153** = 0110's hedge recipe on
+  0152 (50/50 logit-rank with wide_lm): +8.5u vs 0110, 5/5. `kgkit final pick` ranks 0152 + 0153 first (E[best]
+  0.95265 vs ~0.95260 for 0135 + 0110). Files: subs/0152_stack-0135-lm5.csv, subs/0153_hedge-0152-widelm.csv (validated).
+- Every backlog idea is closed (11-25: typicality and top-50 replica discarded; Detective/anywhere kept as members). Within noise of the stack: own LMs, AO-ARM, masking/recon, MLP, GLM-boost, BPE keys,
   TabPFN context, RTD, level-3, C/AUC-refine, deep mining, stacking strategies 0048-0099, zero-fraud floor, public
   GBDT/GLM banks, digit CNN, residual booster, own TabM 0111; endgame six (studies/endgame_six, 0117-0132): 90% rows
   and multi-split (+30-60u single, +0.4-1.8u on 0109; 0132 public 0.95301), pseudo-label student, TabICL, distillation,

@@ -799,13 +799,16 @@
   "prob": 0.2,
   "cost": 2.0,
   "gpu_hours": 14.0,
-  "status": "running",
+  "status": "done",
   "first_experiment": "kernels/detective/s6e11-detective-f01 (folds 0-1), fold screen; folds 2-4 if the mean gain > 0",
-  "exp_ids": [],
-  "result": "",
+  "exp_ids": [
+   "0151_stack-0135-detective"
+  ],
+  "result": "KEEP (member): Detective 0146 (CV 0.94432) +1.53u on 0109 (0149, 5/5, fold t 2.27), +1.64u on 0135 (0151, 5/5); anywhere LM 0147+0148 +1.68u on 0109 (0150, 4/5, t 2.39). Row-sampling z ~1, seed-noise z ~0.35: kgkit inconclusive, baseline stays 0109. Screens were negative for anywhere (fit noise at 70k rows). studies/detective",
   "screen_gain": null,
-  "full_gain": null,
-  "created": "2026-11-24T21:17:41"
+  "full_gain": 1.53e-05,
+  "created": "2026-11-24T21:17:41",
+  "updated": "2026-11-25T17:09:13"
  },
  {
   "id": 44,
