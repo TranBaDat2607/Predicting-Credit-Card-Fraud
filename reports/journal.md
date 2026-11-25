@@ -400,3 +400,12 @@ spline-logistic member, then hill-climb blend.
 - **Leave-one-out of 0152:** replica +2.47u, n42 LM +1.71u, anywhere-tf +1.10u, anywhere-last +0.72u, Detective +0.36u.
   The replica, the cheapest family to retrain, carries the most. The **replica bag** (seeds 43 and 44, one per T4,
   pre-registered) runs on dangvudinh: `s6e11-replica-bag`, queued twice, then deleted and re-pushed; ~4.5 h.
+- **Replica bag: discard** (studies/replica_llr). 5.51 GPU-h. Single AUCs: r42 (12 orders) 0.93720, r43 0.93314, r44
+  0.93721; pairwise Pearson 0.945-0.965. The bag 0159 scores 0.93801 alone (+11.1e-4 vs 0136). In 0152's place of 0136
+  (0160) it gives -0.31u (2/5, t -0.44). The replica family is saturated in the stack: a better replica alone adds
+  nothing the four LM members do not already carry.
+- **kg-ideas pass** (backlog #45-#50). Forum: only TabH2O (an in-context TFM, public 0.9456 single; dropped with the
+  TFM family). S6E10 write-ups: all but the 5th were already in the series recon; the 5th is "public OOF + own stack,
+  trust CV". Hot notebooks are public-board fusions (0.9557-0.9569). New public OOF banks since 11-23: xiffly (11
+  BPE-token XGB/CatBoost models on another split, F ~1), next2060 (GLM-boost, RealMLP), bizziberri (digit-TE trees,
+  GLM). megayak's LM update adds only a fold-0 GPT-2 medium run.

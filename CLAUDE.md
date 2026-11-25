@@ -82,7 +82,9 @@ which loads only when opened; results go in `python -m kgkit ledger decide` and 
   0136, n42 LM 0103, Detective 0146, anywhere LM 0147/0148): CV 0.952613, +6.0u vs 0135, public 0.95323.
   0153 = 0110's hedge recipe on 0152 (50/50 logit-rank with wide_lm): CV 0.95266, +8.5u vs 0110, public 0.95328.
   Previous finals 0135 + 0110. CV + public combined: 0152 vs 0135 +2.9u (P 0.75), 0153 vs 0110 +9.4u (P 0.99).
-- Every backlog idea is closed (11-25: typicality and top-50 replica discarded; Detective/anywhere kept as members). Within noise of the stack: own LMs, AO-ARM, masking/recon, MLP, GLM-boost, BPE keys,
+- Every backlog idea is closed (11-25: typicality, top-50 replica and the 3-replica bag discarded (0160 −0.3u: the
+  replica family is saturated in 0152); Detective/anywhere kept as members; new public banks xiffly/next2060/
+  bizziberri probed on 0152: all 20 within noise, group +1.0 ± 2.0u). Within noise of the stack: own LMs, AO-ARM, masking/recon, MLP, GLM-boost, BPE keys,
   TabPFN context, RTD, level-3, C/AUC-refine, deep mining, stacking strategies 0048-0099, zero-fraud floor, public
   GBDT/GLM banks, digit CNN, residual booster, own TabM 0111; endgame six (studies/endgame_six, 0117-0132): 90% rows
   and multi-split (+30-60u single, +0.4-1.8u on 0109; 0132 public 0.95301), pseudo-label student, TabICL, distillation,

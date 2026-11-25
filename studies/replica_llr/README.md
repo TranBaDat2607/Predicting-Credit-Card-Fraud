@@ -118,3 +118,24 @@ orders: 8 from the full run and 4 from the top-50 run's untruncated T 0.7 varian
 ask the user about the finals, if the mean gain > 0 with >= 4/5 folds up and fold-paired t >= 2. Inconclusive if it
 is positive but under that; discard otherwise. Each replica's single AUC and the replicas' correlation are
 diagnostics.
+
+**Bag result** (`kernels/replica_llr/s6e11-replica-bag`, dangvudinh 2x T4, 5.51 GPU-h: training 107-110 min per
+replica, then 4 orders over all 999,944 rows at 304-318 rows/s per GPU; diagnostics `work/replica_bag/diag.py`,
+`work/logs/replica_bag_diag.log`):
+
+| replica | orders | single AUC (train rows) |
+|---|---|---|
+| r42 | 12 (8 + 4) | 0.93720 |
+| r42, first 4 only | 4 | 0.93640 |
+| r43 | 4 | 0.93314 |
+| r44 | 4 | 0.93721 |
+| **bag (mean of the three LLRs), 0159** | | **0.93801** (+11.1e-4 vs 0136's 0.93690) |
+
+- **Seed matters.** At the same 4 orders, r43 is 33u below r42 and r44. Its run log shows nothing unusual (no loss is
+  logged), so this reads as seed noise. Pairwise Pearson 0.945-0.965 (Spearman 0.934-0.956). The pair r42 + r44 alone
+  scores 0.93874. Picking it after seeing the AUCs would be selection on the labels, so the bag stays as registered.
+- **0160 = 0152 with 0159 in place of 0136: −0.31u vs 0152** (2/5 folds, fold-paired t −0.44, P(better) 0.47; per
+  fold −2.2 +2.1 +0.1 −0.7 −1.0u). **Discard** under the rule above.
+- The bag is a better replica alone, but the stack gains nothing from it. The stack takes from the replica only what
+  the four LM members and the rest of the pool lack (studies/lm_coverage C). The 11e-4 the bag adds alone lies in the
+  part those members already carry. **The replica family is saturated in 0152.** No more replica GPU runs.
