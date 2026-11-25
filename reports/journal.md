@@ -384,3 +384,19 @@ spline-logistic member, then hill-climb blend.
   fold-4 session runs to its 10 h cap (~17:00 +07). Kaggle keeps the files already written, and GPU 0's epochs held at
   47.3 min. Fixed (the scorer takes `$DEV`, and fills get `--dev` and the session deadline). The same pre-registered
   spec runs as `kernels/replica_llr/s6e11-replica-top50` on dangvudinh: 2x T4, 243-290 rows/s, ~2.4 h.
+- **Top-50 replica truncation: discard** (0144/0145, -0.12u on 0109). The replica's top 50 misses a real token on
+  74-79% of orders, so the -30 floor adds noise.
+- **Fold 4 in; 5-fold tests** (studies/detective). The fold-4 session ran to its 10 h cap because of the CPU fill, and
+  Kaggle kept every file. Filed kgkit issue #149: `gpu wait --collect` skips a cap-stopped run.
+  - Detective 0146 (CV 0.94432): +1.53u on 0109 (5/5, fold t 2.27) and +1.64u on 0135.
+  - Anywhere LM 0147 + 0148: +1.68u on 0109 (4/5, t 2.39), although its fold screens were negative. A screen fits the
+    stacker on 70k rows, so it overcharges extra columns.
+  - All three are kept as members. Row-sampling z is ~1 and seed-noise z ~0.35, so the baseline stays 0109.
+- **0152 = 0135 + replica + n42 LM + Detective + anywhere (both readouts): +6.0u vs 0135** (4/5, t 2.09, P(better)
+  0.89), more than the sum of the single additions. Its hedge **0153** (0110's recipe on 0152) is +8.5u vs 0110 (5/5).
+  Public: 0152 0.95323 (0135: 0.95331), 0153 0.95328 (0110: 0.95316). With CV and public combined, 0152 vs 0135 is
+  +2.9u (P 0.75) and 0153 vs 0110 +9.4u (P 0.99). **Finals switched to 0152 + 0153** (user's choice, confirmed on
+  Kaggle).
+- **Leave-one-out of 0152:** replica +2.47u, n42 LM +1.71u, anywhere-tf +1.10u, anywhere-last +0.72u, Detective +0.36u.
+  The replica, the cheapest family to retrain, carries the most. The **replica bag** (seeds 43 and 44, one per T4,
+  pre-registered) runs on dangvudinh: `s6e11-replica-bag`, queued twice, then deleted and re-pushed; ~4.5 h.

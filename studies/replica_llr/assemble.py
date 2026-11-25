@@ -34,19 +34,25 @@ folds = pd.read_csv(os.path.join(ROOT, "data/folds.csv"))["fold"].to_numpy()
 ntr, nte = len(y), len(pd.read_csv(os.path.join(ROOT, "data/sample_submission.csv"), usecols=["id"]))
 llrs, Ks = [], []
 for pat in a.set:
-    files = sorted(glob.glob(pat))
-    assert files, pat
-    parts = [np.load(f) for f in files]
-    K = a.K or min(int(p["K_done"]) for p in parts)
-    assert all(int(p["K_done"]) >= K for p in parts), [int(p["K_done"]) for p in parts]
-    idx = np.concatenate([p["idx"] for p in parts])
-    ll = np.concatenate([p["ll_" + a.variant][:, :K] for p in parts]).astype(np.float64)
-    assert np.array_equal(np.sort(idx), np.arange(ntr + nte)), f"{pat}: rows not covered exactly once"
-    v = np.empty(ntr + nte)
-    v[idx] = logsumexp(ll[:, :, 1], 1) - logsumexp(ll[:, :, 0], 1) if a.agg == "lse" else (ll[:, :, 1] - ll[:, :, 0]).mean(1)
+    runs = []      # "globA+globB": the same replica scored in several runs; their orders are joined per row
+    for sub in pat.split("+"):
+        files = sorted(glob.glob(sub))
+        assert files, sub
+        parts = [np.load(f) for f in files]
+        K = a.K or min(int(p["K_done"]) for p in parts)
+        assert all(int(p["K_done"]) >= K for p in parts), [int(p["K_done"]) for p in parts]
+        idx = np.concatenate([p["idx"] for p in parts])
+        assert np.array_equal(np.sort(idx), np.arange(ntr + nte)), f"{sub}: rows not covered exactly once"
+        full = np.empty((ntr + nte, K, 2))
+        full[idx] = np.concatenate([p["ll_" + a.variant][:, :K] for p in parts]).astype(np.float64)
+        runs.append(full)
+    ll = np.concatenate(runs, 1)
+    K = ll.shape[1]
+    v = logsumexp(ll[:, :, 1], 1) - logsumexp(ll[:, :, 0], 1) if a.agg == "lse" else (ll[:, :, 1] - ll[:, :, 0]).mean(1)
     llrs.append(v)
     Ks.append(K)
-    print(f"{pat}: {len(files)} shard(s), K {K}, train AUC {roc_auc_score(y, v[:ntr]):.5f}")
+    print(f"{pat}: {len(runs)} run(s), K {K} ({'+'.join(str(r.shape[1]) for r in runs)}), "
+          f"train AUC {roc_auc_score(y, v[:ntr]):.5f}")
 v = np.mean(llrs, 0)
 oof, test = v[:ntr], v[ntr:]
 scores = [roc_auc_score(y[folds == k], oof[folds == k]) for k in range(5)]
