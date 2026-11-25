@@ -1,5 +1,5 @@
 {
- "id": "dangvudinh/s6e11-anyssl-f23",
+ "id": "bach7904/s6e11-anyssl-f23",
  "title": "s6e11-anyssl-f23",
  "code_file": "run.py",
  "language": "python",
@@ -9,10 +9,8 @@
  "enable_internet": true,
  "machine_shape": "NvidiaTeslaT4",
  "dataset_sources": [
-  "dangvudinh/s6e11-lm-data"
+  "bach7904/s6e11-lm-rep"
  ],
  "competition_sources": [],
- "kernel_sources": [
-  "dangvudinh/s6e11-lm-rep-m42-n42"
- ]
+ "kernel_sources": []
 }

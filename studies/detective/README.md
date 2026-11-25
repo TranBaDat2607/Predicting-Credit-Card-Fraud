@@ -144,6 +144,10 @@ used 8 / 4; order noise is under 10u for one LM, studies/lm_coverage B). Kernels
 `-f23`, `-f4` (2x T4 each, ~9 h). On fold 4 the second T4 trains the same seed without the unlabeled rows
 (`anyw_ctl/`), as a one-fold control of the semi-supervised effect.
 
+Accounts (the user's choice, 11-26 02:00 +07): `-f01` on acc3 (chmchm1201, pushed 11-25 19:00 UTC, running); `-f23` and
+`-f4` rebuilt unchanged for acc4 (bach7904, its own copy of the bundle) because dangvudinh has 1.4 GPU-h until the 11-28
+reset. If acc4 queues them as on 11-24/25, they go back to dangvudinh after the reset.
+
 **Members.** As 0147 / 0148 (`studies/detective/assemble.py`): label-last log-odds (mean over orders) and label-first
 LLR (LSE over orders), test = mean of the 5 fold models.
 
