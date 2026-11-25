@@ -372,3 +372,15 @@ spline-logistic member, then hill-climb blend.
 - **Public scout:** the 0.9557-0.9560 notebooks are board-model files. They fit a model of the public board on 131-238
   scored files and step along it, i.e. LB-fit with no private value. No new honest public members: busyaprime's 52 and
   the extra NN banks were already tested (studies/public_members_scout).
+- **LM typicality (#44): discard** (studies/lm_typicality). The stack seemed to trust the n42 LM's LLR less on atypical
+  rows (low log q(x)). Giving it log q(x) and z(0103) x z(lqx) cost -1.45u on 0109 (0142, 1/5 folds, t -0.67), and
+  -2.62u against 0109 + 0103 alone (0141). The in-sample quintile pattern did not survive cross-fitting.
+- **0143 = 0135 + replica 0136 + n42 LM 0103:** +1.82u vs 0135, 4/5 folds, P(better) 0.68 with seed noise.
+  Inconclusive; a final-pick candidate. `kgkit final pick` ties every pair of 0135 / 0110 / 0143 / 0138 / 0109
+  (correlation 0.999; 0110 + 0143 +1u over the current 0135 + 0110). Filed kgkit issue #148: the pick table rounds
+  gains and errors to 5 decimals and never says when the top sets are tied.
+- **Bug: the top-50 fill ran on the CPU.** `src/score_replica.py` defaulted to `--dev cpu`, and the Detective
+  kernel's fill did not pass `--dev`. It scored 3.3 rows/s (~300 h) and saved nothing. Because it never ends, the
+  fold-4 session runs to its 10 h cap (~17:00 +07). Kaggle keeps the files already written, and GPU 0's epochs held at
+  47.3 min. Fixed (the scorer takes `$DEV`, and fills get `--dev` and the session deadline). The same pre-registered
+  spec runs as `kernels/replica_llr/s6e11-replica-top50` on dangvudinh: 2x T4, 243-290 rows/s, ~2.4 h.
