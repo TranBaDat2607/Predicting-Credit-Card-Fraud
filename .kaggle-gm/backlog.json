@@ -858,13 +858,14 @@
   "prob": 0.5,
   "cost": 0.5,
   "gpu_hours": 0.0,
-  "status": "todo",
+  "status": "done",
   "first_experiment": "member_probe.py --outer-seed7 with the 5 LM members as a group on the 0135 base",
   "exp_ids": [],
-  "result": "",
+  "result": "holds: stack-level gains on an outer SKF seed-7 split: 0052->0109 +7.26 +/- 2.52u (5/5), 0109->0135 +5.06 +/- 3.87u (4/5), 0135->0152 +4.16 +/- 2.59u (4/5) vs +7.2/+4.8/+6.0u on our folds; finals 0152 + 0153 stand (studies/finals_hedge)",
   "screen_gain": null,
   "full_gain": null,
-  "created": "2026-11-25T23:22:42"
+  "created": "2026-11-25T23:22:42",
+  "updated": "2026-11-25T23:57:20"
  },
  {
   "id": 47,

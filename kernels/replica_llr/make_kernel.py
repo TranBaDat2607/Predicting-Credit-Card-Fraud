@@ -90,6 +90,8 @@ for i, job in enumerate(jobs):
         score += ["--limit", str(CFG["limit"])]
     if CFG.get("base", "distilgpt2") != "distilgpt2":
         score += ["--base", CFG["base"]]
+    if CFG.get("per_field"):
+        score += ["--per-field"]
     if job.get("seed") is None:
         cmds = [score + ["--ckpt", ck[0]]]
     else:
@@ -145,6 +147,7 @@ def main():
     ap.add_argument("--limit", type=int, default=0, help="test builds: score only the first N rows of each shard's selection")
     ap.add_argument("--base", default="distilgpt2", help="test builds: tiny")
     ap.add_argument("--hours", type=float, default=5.0, help="session cap the push uses (training stops before it)")
+    ap.add_argument("--per-field", action="store_true", help="the scorer also saves per-field sums (pf_<t>)")
     a = ap.parse_args()
     jobs = []
     for j in a.job:
@@ -159,7 +162,8 @@ def main():
     files = {rel: base64.b64encode((ROOT / rel).read_bytes()).decode()
              for rel in ("third_party/megayak_lm/lm_member.py", "src/score_replica.py")}
     cfg = dict(files=files, ckpt_name=a.ckpt_name, rows=a.rows, K=a.K, temps=a.temps, topk=a.topk, bs=a.bs,
-               seed=a.seed, jobs=jobs, rep_epochs=a.rep_epochs, hours=a.hours, limit=a.limit, base=a.base)
+               seed=a.seed, jobs=jobs, rep_epochs=a.rep_epochs, hours=a.hours, limit=a.limit, base=a.base,
+               per_field=a.per_field)
     d = ROOT / "kernels/replica_llr" / a.slug
     d.mkdir(parents=True, exist_ok=True)
     (d / "run.py").write_text(RUN.replace("__CFG__", base64.b64encode(json.dumps(cfg).encode()).decode()))

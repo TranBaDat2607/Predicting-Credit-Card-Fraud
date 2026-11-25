@@ -139,3 +139,25 @@ replica, then 4 orders over all 999,944 rows at 304-318 rows/s per GPU; diagnost
 - The bag is a better replica alone, but the stack gains nothing from it. The stack takes from the replica only what
   the four LM members and the rest of the pool lack (studies/lm_coverage C). The 11e-4 the bag adds alone lies in the
   part those members already carry. **The replica family is saturated in 0152.** No more replica GPU runs.
+
+## Per-field replica LLR (fixed 11-26 01:30 +07, before any result; backlog #47)
+
+**Why.** The replica's LLR is a sum over the 24 fields (in a random order, each field conditioned on the ones before
+it). Its error against the generator need not be the same in every field: numeric fields with many digit tokens may
+diverge more between two fine-tuning runs than the low-cardinality ones. A logistic fit over the per-field
+contributions can down-weight the noisy fields. That is a view of the generator the pool lacks; the bag (above) only
+averaged the total. The prior is low, because the bag showed that a better replica total adds nothing to 0152.
+
+**Run.** `kernels/replica_llr/s6e11-replica-field` (dangvudinh 2x T4, cap 2.2 h, inside the 2.5 h left before the
+11-28 reset): replica r42, every train + test row, 2 field orders (order seed 3), T 0.7, no truncation,
+`src/score_replica.py --per-field` (each field's ", col is value" tokens; the sums add up to the row's total exactly,
+checked on 48 rows).
+
+**Member (primary).** Per-field LLR = mean over the 2 orders of log q(field | ..., True) − log q(field | ..., False),
+24 columns, standardized inside each training part. An L2 logistic regression (C = 1, fixed) is fitted on the 4
+training folds and predicts the held-out fold. Test = mean of the 5 fold models' logits.
+
+**Test.** 0152 + that member against 0152 (`stack_plus.py`). Keep, i.e. rebuild 0152 and its hedge, submit them and ask
+the user about the finals, if the mean gain > 0 with >= 4/5 folds up and fold-paired t >= 2. Inconclusive if it is
+positive but under that; discard otherwise. Diagnostics: the member's single AUC against the same 2 orders' total
+LLR, the fitted per-field weights, and the 24 columns as a group on 0152 (`member_probe.py`).

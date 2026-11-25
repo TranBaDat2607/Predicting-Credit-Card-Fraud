@@ -8,7 +8,9 @@ temperatures (the generator sampled at T ~ 0.7, studies/deep_mining) and with to
     python src/score_replica.py ... --rows all          # every train + test row (GPU)
 
 Output npz: idx (row index in the cache: train rows first, then test), y, and for each variant v an array ll_<v> of
-shape [n, K, 2] (log-likelihood under False, True), plus oot_<v> (tokens outside the top-k, per label).
+shape [n, K, 2] (log-likelihood under False, True), plus oot_<v> (tokens outside the top-k, per label). With
+--per-field, pf_t<T> [n, 2, NC]: each column's share of the log-likelihood (its ", col is value" tokens), summed over
+the K_done orders.
 """
 import argparse, os, sys, time
 from pathlib import Path
@@ -33,6 +35,9 @@ ap.add_argument("--out", required=True)
 ap.add_argument("--limit", type=int, default=0, help="score only the first N selected rows (speed test)")
 ap.add_argument("--shard", default="0/1", help="i/n: score the i-th of n contiguous slices of the selected rows")
 ap.add_argument("--base", default="distilgpt2", help="model size of the checkpoint (tiny for smoke tests)")
+ap.add_argument("--per-field", action="store_true",
+                help="also save pf_<t>: per-field log-likelihood sums [n, 2, NC] (summed over the K_done orders) for "
+                     "each temperature; tokens outside every field (END) are left out")
 a = ap.parse_args()
 
 os.environ.update(NATURAL="1", BASE=a.base, DEV=a.dev, LM_HOME=a.home, TAG="probe")
@@ -87,6 +92,7 @@ temps = [float(t) for t in a.temps.split(",")]
 variants = [f"t{t:g}" for t in temps] + [f"t{t:g}v" for t in temps] + [f"t{t:g}k{a.topk}" for t in temps if a.topk]
 res = {v: np.zeros((len(rows), a.K, 2), np.float32) for v in variants}
 oot = {f"t{t:g}k{a.topk}": np.zeros((len(rows), a.K, 2), np.int16) for t in temps if a.topk}
+pf = {f"t{t:g}": np.zeros((len(rows), 2, NC), np.float32) for t in temps} if a.per_field else {}
 srt = np.argsort(R.lens[rows], kind="stable")
 ls = R.lens[rows][srt]
 rows_t = torch.as_tensor(rows[srt], device=L.dev)
@@ -110,6 +116,11 @@ with torch.inference_mode():
             mbuf = torch.zeros((n, Tn + 2), dtype=torch.bool, device=L.dev)
             mbuf.scatter_(1, pos, sm)
             struct = mbuf[:, 1:Tn + 1].repeat(2, 1)                 # target t is token t+1
+            if a.per_field:                                         # column id of each target token; NC = no field
+                fidx = perm[:, :, None].expand(-1, -1, LMAX).reshape(n, -1)
+                fbuf = torch.full((n, Tn + 2), NC, dtype=torch.long, device=L.dev)
+                fbuf.scatter_(1, pos, torch.where(valid, fidx, torch.full_like(fidx, NC)))
+                fid = fbuf[:, 1:Tn + 1].repeat(2, 1)
             both = torch.cat([inp, inp])
             both[n:, R.P] = R.labid[1]
             with torch.autocast("cuda", dtype=torch.float16, enabled=L.CUDA):
@@ -127,6 +138,10 @@ with torch.inference_mode():
                 v = (lp * mask).sum(1)
                 res[f"t{t:g}"][srt[s:s + n], kk, 0] = v[:n].cpu().numpy()
                 res[f"t{t:g}"][srt[s:s + n], kk, 1] = v[n:].cpu().numpy()
+                if a.per_field:
+                    pfs = torch.zeros((2 * n, NC + 1), device=L.dev).scatter_add_(1, fid, lp * mask)[:, :NC]
+                    pf[f"t{t:g}"][srt[s:s + n], 0] += pfs[:n].cpu().numpy()
+                    pf[f"t{t:g}"][srt[s:s + n], 1] += pfs[n:].cpu().numpy()
                 vv = (lp * (mask & ~struct)).sum(1)
                 res[f"t{t:g}v"][srt[s:s + n], kk, 0] = vv[:n].cpu().numpy()
                 res[f"t{t:g}v"][srt[s:s + n], kk, 1] = vv[n:].cpu().numpy()
@@ -149,6 +164,6 @@ with torch.inference_mode():
         print(f"order {kk + 1}/{a.K} done in {(time.time() - tk) / 60:.1f} min", flush=True)
         tmp = a.out[:-4] + ".tmp.npz" if a.out.endswith(".npz") else a.out + ".tmp.npz"
         np.savez(tmp, idx=rows, y=y_all[rows], K_done=kk + 1, **{f"ll_{k}": v for k, v in res.items()},
-                 **{f"oot_{k}": v for k, v in oot.items()})
+                 **{f"oot_{k}": v for k, v in oot.items()}, **{f"pf_{k}": v for k, v in pf.items()})
         os.replace(tmp, a.out if a.out.endswith(".npz") else a.out + ".npz")  # a kill at the session cap keeps the last order
 print(f"done in {(time.time() - t0) / 60:.1f} min -> {a.out}", flush=True)
