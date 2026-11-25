@@ -350,3 +350,25 @@ spline-logistic member, then hill-climb blend.
     The TPU notebook's "anywhere" mode adds the winner's exact Detective (GReaT training read target-last).
 - Gates and decision rules are fixed in both READMEs before any result. Kernels for dangvudinh (2x T4 / TPU v5e-8) are
   built and dry-run locally. They wait for the account switch.
+
+### 2026-11-25 — Replica LLR closed; Detective and anywhere-label folds 0-3 in; fold 4 on dangvudinh
+
+- **Replica LLR: closed, inconclusive** (studies/replica_llr). Full GPU run, 4.38 GPU-h, every row, 8 orders. Member
+  0136 scores 0.93690 alone with no synthetic label. It adds +1.44u to 0109 (0137) and +1.35u to 0135 (0138), 4/5 folds
+  up each time, t 1.48 / 1.25. Every temperature and values-only variant scores 0.936-0.937 alone. As in S6E10, a
+  replica of the generator is not enough. A top-50 truncation variant is pre-registered as a fill job.
+- **Detective folds 0-3** (2-way, 2 epochs): OOF 0.94208 / 0.94635 / 0.94870 / 0.94477. Fold screens +6.75 / -1.83 /
+  +0.71 / -1.82u (mean +0.95u, 2/4 up). Its nearest pool members are the RealMLP banks (rho ~0.95).
+- **Anywhere-label LM folds 0-3** (be_great loss, 8 epochs, acc3 from a private copy):
+  - Label-last OOF: 0.94088 / 0.94457 / 0.94819 / 0.94396, just under the 2-way Detective on every fold.
+  - Label-first on fold 1: 0.94854, against 0.9499-0.9504 for the target-first LMs.
+- **Fold 4** (anywhere + Detective + the top-50 replica fill): one session on dangvudinh, started 06:57 (+07), ~9.5 h.
+  - acc4 queued every GPU kernel, even a no-data T4 or P100 probe, though nothing else ran there. dangvudinh started at
+    once.
+  - acc4 holds a private copy of the bundle too. The user approved the upload after the auto-mode classifier blocked
+    the first attempt.
+- Filed kgkit issue #147: `gpu push` counts in-flight runs of other registered accounts against the active account's
+  plannable quota.
+- **Public scout:** the 0.9557-0.9560 notebooks are board-model files. They fit a model of the public board on 131-238
+  scored files and step along it, i.e. LB-fit with no private value. No new honest public members: busyaprime's 52 and
+  the extra NN banks were already tested (studies/public_members_scout).

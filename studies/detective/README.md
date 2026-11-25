@@ -47,16 +47,23 @@ readout alone is a diagnostic.
 
 ## Results
 
-**Folds 0-1** (`kernels/detective/s6e11-detective-f01`, dangvudinh 2x T4, 2.67 GPU-h; one fold per T4, ~205 rows/s
-training, 46-48 min per epoch). Fold screen (`work/logs/detective_f01_screen.log`):
+**Folds 0-3** (`kernels/detective/s6e11-detective-f01` and `-f23`, dangvudinh 2x T4, 2.67 + 3.60 GPU-h; one fold per T4, ~205 rows/s
+training, 43-48 min per epoch). Fold screens (`work/logs/detective_f01_screen.log`, `detective_f23_screen.log`; folds 2-3 are diagnostics, the gate was folds 0-1):
 
 | fold | probe AUC ep 1 / ep 2 (K 2, logged only) | OOF AUC (K 1 / 2 / 4 / 8) | closest pool member (rho) | unique share | stack gain |
 |---|---|---|---|---|---|
 | 0 | 0.93862 / 0.94167 | 0.94137 / 0.94178 / 0.94202 / 0.94208 | q17_daoviet_gpdvae (0.958) | 0.053 | +6.75 +/- 4.13u (z +1.64, 9/10 halves up) |
 | 1 | 0.94321 / 0.94561 | 0.94614 / 0.94624 / 0.94627 / 0.94635 | bank_realmlp_v1 (0.952) | 0.044 | -1.83 +/- 1.13u (z -1.62, 2/10 halves up) |
+| 2 | 0.94231 / 0.94848 | 0.94870 / 0.94885 / 0.94869 / 0.94870 | bank_realmlp_rawdig (0.953) | 0.039 | +0.71 +/- 2.95u (z +0.24, 9/10 halves up) |
+| 3 | 0.94364 / 0.94580 | 0.94436 / 0.94468 / 0.94481 / 0.94477 | bank_realmlp_v1 (0.948) | 0.059 | -1.82 +/- 1.40u (z -1.30, 3/10 halves up) |
 
 - **Gate:** mean gain over folds 0 and 1 = +2.46u > 0, so folds 2-4 run (`s6e11-detective-f23`, then fold 4).
 - As a single model it is ~0.005 below the target-first LMs (0103_lm-n42 0.9497, public Storytellers 0.9500-0.9502).
 - Field orders barely matter: K 8 vs K 1 adds +0.0007 / +0.0002. Extra-order passes are not worth GPU time.
 - The probe still rose from epoch 1 to epoch 2 (+0.003 / +0.0024), so the fixed 2 epochs probably underfit; the
   recipe stays fixed for this member.
+
+- **Folds 2-3 screens** (diagnostic): +0.71u and -1.82u. Over four folds: mean +0.95u, 2/4 up. The closest pool
+  members are the RealMLP banks (rho ~0.95): read label-last, the GPT-2 behaves like one more discriminative NN.
+  Fold 4 runs in `kernels/detective/s6e11-detany-f4` (dangvudinh, with the anywhere model's fold 4); the 5-fold
+  stack test decides.

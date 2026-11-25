@@ -23,6 +23,7 @@ ap.add_argument("--name", default="detective")
 ap.add_argument("--parent", default="0109_stack-0052-nn3")
 ap.add_argument("--notes", default="")
 ap.add_argument("--preview", action="store_true")
+ap.add_argument("--out", default="work/detective_partial_oof.npy", help="--preview file (NaN outside the folds present)")
 ap.add_argument("--loss", default="two_way", choices=["two_way", "any"], help="how the fold models were trained (for the record)")
 ap.add_argument("--epochs", type=int, default=2)
 ap.add_argument("--K", type=int, default=0, help="OOF orders per row (default: the fewest any fold has)")
@@ -78,8 +79,8 @@ for f in range(5):
     print(f"fold {f}: AUC {scores[-1]:.5f} (first {Ks[-1]} of {o.shape[1]} orders; {curve}){'' if t is not None else ' (no test yet)'}")
 done = ~np.isnan(oof)
 if a.preview or not done.all():
-    np.save(os.path.join(ROOT, "work/detective_partial_oof.npy"), oof)
-    print(f"preview: {int(done.sum())} rows -> work/detective_partial_oof.npy; nothing logged")
+    np.save(os.path.join(ROOT, a.out), oof)
+    print(f"preview: {int(done.sum())} rows -> {a.out}; nothing logged")
     sys.exit(0)
 assert len(tests) == 5, "test predictions of all five fold models are needed"
 cv = roc_auc_score(y, oof)
