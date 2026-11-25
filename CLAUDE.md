@@ -82,15 +82,15 @@ which loads only when opened; results go in `python -m kgkit ledger decide` and 
   0136, n42 LM 0103, Detective 0146, anywhere LM 0147/0148): CV 0.952613, +6.0u vs 0135, public 0.95323.
   0153 = 0110's hedge recipe on 0152 (50/50 logit-rank with wide_lm): CV 0.95266, +8.5u vs 0110, public 0.95328.
   Previous finals 0135 + 0110. CV + public combined: 0152 vs 0135 +2.9u (P 0.75), 0153 vs 0110 +9.4u (P 0.99).
-- Every backlog idea is closed (11-25: typicality, top-50 replica, the 3-replica bag (0160 −0.3u) and the per-field
-  replica GLM (0161: +499u alone, 0162 +0.27u on 0152) all fail to move 0152: the replica family is saturated;
-  Detective/anywhere kept as members; new public banks xiffly/next2060/bizziberri within noise on 0152, group +1.0 ±
-  2.0u). Finals' additions re-checked on an outer seed-7 split: all hold (studies/finals_hedge). Within noise of the stack: own LMs, AO-ARM, masking/recon, MLP, GLM-boost, BPE keys,
-  TabPFN context, RTD, level-3, C/AUC-refine, deep mining, stacking strategies 0048-0099, zero-fraud floor, public
-  GBDT/GLM banks, digit CNN, residual booster, own TabM 0111; endgame six (studies/endgame_six, 0117-0132): 90% rows
-  and multi-split (+30-60u single, +0.4-1.8u on 0109; 0132 public 0.95301), pseudo-label student, TabICL, distillation,
-  class-conditional flow (PoC fails); public GPT-2 Storyteller members 0133/0134 -> 0135 (+4.8u, t 1.1, inconclusive;
-  studies/storyteller_members). LM and PyTabKit NN families saturated (studies/lm_coverage, studies/tabm_seeds).
+- Running (backlog #51, pre-registered in studies/detective): semi-supervised anywhere LM (held-out + test rows without
+  the label field, seed 43). acc3 `s6e11-anyssl-f01` (ends ~06:20 UTC 11-26; fold 0's last readout may hit the cap:
+  recovery plan in the README), acc4 `-f23` + `-f4` (fold 4 + no-unlabeled control; ~07:30 UTC). Background waiters
+  collect into data/ext/kout-s6e11-anyssl-*; then assemble both readouts and test 0152 + them (keep: >0, >=4/5, t>=2).
+- Everything else is closed. Within noise of 0152: replica bag/top-50/per-field, typicality, public banks of 11-23
+  (xiffly/next2060/bizziberri) and 11-25 (kiza123123 incl. FM/DCNv2, adilshamim8: all 23 -3.3u). Finals' additions hold
+  on an outer seed-7 split (studies/finals_hedge). Earlier within noise: own LMs, AO-ARM, masking/recon, MLP, GLM-boost,
+  BPE keys, TabPFN/TabICL/TabH2O, RTD, level-3, C/AUC-refine, stacking strategies 0048-0099, zero-fraud floor, digit
+  CNN, residual booster, own TabM, endgame six (studies/endgame_six), Storyteller 0133/0134 -> 0135.
 - Standing gotchas:
   - Anything fitted on the stack's OOF values inside a fold (a student, a model on OOF neighbours) leaks through the 5
     pool members built on other splits (wide stacks, sadam v6 xgb/lgb, slimypunk TabPFN; fold signature F <= 5): the

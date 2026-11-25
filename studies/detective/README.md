@@ -157,6 +157,10 @@ label-first test value is the mean of the other four fold models (OOF unaffected
 11.8 h (2 x 11.8 of its 30 h), and in `-f4` the semi-supervised fold runs on the faster second T4 (`--unlab0 0
 --out0 anyw_ctl`). Neither changes the experiment.
 
+Pushed (11-25 UTC): `-f01` on acc3 at 19:50; `-f23` on acc4 at 20:25 (queued, deleted and re-pushed at once, then
+running); `-f4` on acc4 at 20:35 with `kgkit gpu push --force`, approved by the user: kgkit counted acc3's running 10.5 h
+against acc4 (issue #147) and saw 8.2 h plannable, while Kaggle's own figure was 18.2 h.
+
 **Members.** As 0147 / 0148 (`studies/detective/assemble.py`): label-last log-odds (mean over orders) and label-first
 LLR (LSE over orders), test = mean of the 5 fold models.
 
