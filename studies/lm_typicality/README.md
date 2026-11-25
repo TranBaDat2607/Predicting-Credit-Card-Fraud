@@ -43,3 +43,10 @@ gain > 0 with >= 4/5 folds up and >= 2 paired SE; inconclusive if positive but u
 - 0103 alone stays within noise of the stack (+1.17u), as with the other own LMs.
 - Train and test log q(x) match (mean -121.62 vs -121.63, sd 3.76 both): no shift.
 - Closed: backlog #44.
+
+## Follow-up: the two small-positive members together on 0135 (fixed 11-25, before the run)
+
+0136 (replica LLR, +1.35u on 0135 as 0138) and 0103 (n42 LM, +1.17u on 0109 as 0141) are each positive in 4/5 folds,
+under 2 SE. 0143 = 0135 + 0136 + 0103 tests whether together they add more than either alone. It is a selection over
+inconclusive members, so it does not replace a final by itself. It joins `kgkit final pick` (E[best of the set] at
+the private size) after fold 4 settles the Detective and anywhere members.
