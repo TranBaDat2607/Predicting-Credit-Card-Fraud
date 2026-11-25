@@ -148,6 +148,15 @@ Accounts (the user's choice, 11-26 02:00 +07): `-f01` on acc3 (chmchm1201, pushe
 `-f4` rebuilt unchanged for acc4 (bach7904, its own copy of the bundle) because dangvudinh has 1.4 GPU-h until the 11-28
 reset. If acc4 queues them as on 11-24/25, they go back to dangvudinh after the reset.
 
+Throughput on acc3 (steps 2000-6000 of epoch 1): GPU0 (fold 0) 170 rows/s, GPU1 (fold 1) 190 rows/s, so an epoch
+(560k labelled + 132k unlabeled rows) takes 68 / 61 min. With readouts at ~600 row-orders/s (the 11-24 anywhere runs),
+fold 1 ends at ~9.75 h of its 10.5 h cap, while fold 0 ends training at ~9.25 h and its label-first OOF at ~10.3 h. Its
+label-first test readout (the last file) will likely be cut at the cap. The trainer keeps the epoch-8 state and skips
+existing files, so a resumed session reads out only what is missing: on acc3's remaining ~0.7 h, or else the fold-0
+label-first test value is the mean of the other four fold models (OOF unaffected). For acc4 the cap is raised to
+11.8 h (2 x 11.8 of its 30 h), and in `-f4` the semi-supervised fold runs on the faster second T4 (`--unlab0 0
+--out0 anyw_ctl`). Neither changes the experiment.
+
 **Members.** As 0147 / 0148 (`studies/detective/assemble.py`): label-last log-odds (mean over orders) and label-first
 LLR (LSE over orders), test = mean of the 5 fold models.
 
