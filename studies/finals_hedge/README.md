@@ -32,3 +32,8 @@ LM-family members, studies/detective) in place of 0109. Both sides share the wid
 with 0110 measures only 0152 against 0109, at half weight; wide_lm's optimistic OOF cancels. 0153 replaces 0110 as the
 hedge candidate if its gain vs 0110 is positive with >= 4/5 folds up. The finals go through `kgkit final pick` and
 the user's choice.
+
+**Result (11-25).** 0153: CV 0.95266, +8.51u vs 0110 (5/5 folds, fold t 3.15; seed-noise z 1.83). Public 0.95328 vs 0110's
+0.95316 (+12u; public paired SE 7.8u). 0152: public 0.95323 vs 0135's 0.95331 (−8u against a CV gain of +6.0u; public
+paired SE 8.7u). Weighting CV and public by precision: 0152 vs 0135 +2.9 ± 4.1u (P 0.75), 0153 vs 0110 +9.4 ± 3.9u
+(P 0.99). The user chose 0152 + 0153 as finals; `kgkit final pick` ranks that pair first.
