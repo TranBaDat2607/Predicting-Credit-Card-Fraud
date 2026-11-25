@@ -935,5 +935,39 @@
   "screen_gain": null,
   "full_gain": null,
   "created": "2026-11-25T23:22:43"
+ },
+ {
+  "id": 51,
+  "idea": "Semi-supervised anywhere LM: train the be_great-format LM also on the held-out fold + test rows written without the label field (--unlab 0.3, seed 43), both readouts as members of 0152",
+  "evidence": "anywhere LM held-out probe still rises at epoch 8 (+3-4e-4 from epoch 6 to 8, every fold); no pool LM sees unlabeled rows; but the LM family is saturated in 0152 (replica bag -0.3u, per-field +0.27u)",
+  "source": "brainstorm",
+  "gain": 1.0,
+  "prob": 0.15,
+  "cost": 1.0,
+  "gpu_hours": 28.0,
+  "status": "todo",
+  "first_experiment": "pre-registered 5-fold run (studies/detective), fold-4 control without unlabeled rows; keep if >0, >=4/5, t>=2 on 0152",
+  "exp_ids": [],
+  "result": "",
+  "screen_gain": null,
+  "full_gain": null,
+  "created": "2026-11-26T02:02:13"
+ },
+ {
+  "id": 52,
+  "idea": "Scout the public OOF banks posted on 11-25 (kiza123123 exp06b-exp11, adilshamim8) on 0152",
+  "evidence": "17 + 6 members on our split; FM, DCNv2, 2-way logistic are families the pool lacks",
+  "source": "notebook",
+  "gain": 1.0,
+  "prob": 0.1,
+  "cost": 0.5,
+  "gpu_hours": 0.0,
+  "status": "done",
+  "first_experiment": "member_probe.py on the exact 0152 refit",
+  "exp_ids": [],
+  "result": "nothing added: singles -0.92..+0.65u (best DCNv2 +0.65 +/- 0.80u), all 23 together -3.26 +/- 2.50u (2/5); studies/public_members_scout",
+  "screen_gain": null,
+  "full_gain": null,
+  "created": "2026-11-26T02:02:13"
  }
 ]

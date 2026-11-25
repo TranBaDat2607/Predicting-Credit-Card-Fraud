@@ -101,4 +101,5 @@ which loads only when opened; results go in `python -m kgkit ledger decide` and 
     scored fold); 0026-style GBDTs stopped on the scored fold (+28u): use `train_gbdt.py --es-inner 0.1`.
   - Submit with `python src/submit_ipv4.py` (IPv6 broken); mirror GPU logs with `src/kaggle_logstream.py`.
   - Foreground Bash > ~6 min gets SIGTERM; keep local threads <= 12 (two 8-thread torch jobs stall ~6x).
-  - Competition data is in git history (src/train_rtd.py, studies/tabpfn_context/meta_320k.json): fix before public.
+  - audit-repo's 5 LEAK flags are false positives (11-26): our own scripts and a run-metadata JSON, copied back into
+    data/ext/kout-*/ by gpu collect (plugin issue #150). No history rewrite; before going public, re-run it and check each flag.

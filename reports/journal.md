@@ -429,3 +429,9 @@ spline-logistic member, then hill-climb blend.
   DCNv2 and a 2-way logistic, families the pool lacked) and adilshamim8 (6), all on our split. On the exact 0152 refit:
   singles -0.92 to +0.65u, all 23 together -3.26 +/- 2.50u (2/5). Nothing added. The only new forum thread is TabH2O,
   already dropped with the TFM family.
+- **All five semi-supervised folds running** (studies/detective): acc3 folds 0-1 (fold 0's T4 runs at 170 rows/s, so its
+  last readout may need a short recovery session), acc4 folds 2-3 (queued, re-pushed, running) and fold 4 + control
+  (pushed with `--force` at the user's approval over kgkit's quota miscount, #147). Throughput 170-191 rows/s per T4.
+- **Repo audit re-read:** the 5 "competition data in git" flags are false positives: 4 of our own scripts and a TabPFN
+  run-metadata JSON (no features or labels), flagged as exact copies of kernel outputs that `gpu collect` brought back
+  under data/ext/. No history rewrite is needed before going public. Filed plugin issue #150.

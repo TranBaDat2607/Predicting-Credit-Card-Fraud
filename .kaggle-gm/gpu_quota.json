@@ -1,14 +1,14 @@
 {
- "used_h": 27.48,
- "remaining_h": 2.52,
+ "used_h": 0.06,
+ "remaining_h": 29.94,
  "total_h": 30.0,
  "refresh_at": "2026-11-28T00:00:00Z",
- "fetched_at": "2026-11-25T17:02:42Z",
+ "fetched_at": "2026-11-25T20:28:54Z",
  "tpu": {
   "used_h": 0.0,
   "remaining_h": 20.0,
   "total_h": 20.0,
   "refresh_at": "2026-11-28T00:00:00Z",
-  "fetched_at": "2026-11-25T17:02:42Z"
+  "fetched_at": "2026-11-25T20:28:54Z"
  }
 }
