@@ -100,3 +100,21 @@ truncation carries a signal the untruncated LLR lacks. It is tested like the pri
 - **0145 = 0109 + 0144: −0.12u vs 0109** (2/5 folds, t −0.41) and −1.56u vs 0137, which adds the untruncated
   replica (1/5 folds, t −1.93). **Discard** under the pre-registered rule. Truncation adds no signal on top of the
   untruncated LLR.
+
+## Replica bag (fixed 11-25 19:00 +07, before any result)
+
+**Why.** Inside 0152 the replica is the largest single contributor (+2.47u, leave-one-out in studies/detective). A
+replica is a distilgpt2 trained for 60 epochs on 20k rows, so its estimate depends on its training seed. Averaging
+replicas trained with different seeds should shrink that noise.
+
+**Run.** `kernels/replica_llr/s6e11-replica-bag` (dangvudinh 2x T4): two more replicas, seeds 43 and 44, one per GPU.
+Same n42 recipe (distilgpt2, natural format, 60 epochs on the 20k original rows, batch 16, lr 5e-5). Each then
+scores every train + test row with 4 field orders (order seed 2) at T 0.7.
+
+**Member.** The mean over replicas 42, 43 and 44 of each replica's T 0.7 LLR (LSE over its orders). Replica 42 has 12
+orders: 8 from the full run and 4 from the top-50 run's untruncated T 0.7 variant.
+
+**Test.** 0152 with the bag in place of 0136, against 0152. Keep, i.e. rebuild 0152 and its hedge, submit them, and
+ask the user about the finals, if the mean gain > 0 with >= 4/5 folds up and fold-paired t >= 2. Inconclusive if it
+is positive but under that; discard otherwise. Each replica's single AUC and the replicas' correlation are
+diagnostics.

@@ -112,3 +112,18 @@ readouts ~2.9 h). Fold screens (`work/logs/anyw_screen_f01.log`, `anyw_screen_f2
 Detective 0146, anywhere readouts 0147 + 0148. It replaces 0151 / 0143 as the pick-1 candidate only if its gain
 vs 0135 beats the best single addition (+1.82u, 0143) with >= 4/5 folds up. The members were chosen on these folds,
 so its CV gain is optimistic by the selection. The finals go through `kgkit final pick` and the user's choice.
+
+**Leave-one-out of 0152** (diagnostic, ledger 0154-0158): what each member adds inside 0152.
+
+| member | adds | folds up | fold t |
+|---|---|---|---|
+| replica LLR 0136 | +2.47u | 4/5 | 1.71 |
+| n42 target-first LM 0103 | +1.71u | 4/5 | 1.42 |
+| anywhere, label-first 0148 | +1.10u | 4/5 | 2.27 |
+| anywhere, label-last 0147 | +0.72u | 3/5 | 1.35 |
+| Detective 0146 | +0.36u | 3/5 | 0.59 |
+
+The five shares sum to +6.4u, close to the +6.0u total. The gain is spread across members and does not come from
+one of them. Inside 0152 the Detective adds little: the anywhere model's label-last readout already holds most of
+what it brings. A second Detective seed is not worth GPU time. The replica, the cheapest family to retrain, carries
+the largest share.
