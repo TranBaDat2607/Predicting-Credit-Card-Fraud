@@ -67,3 +67,20 @@ training, 43-48 min per epoch). Fold screens (`work/logs/detective_f01_screen.lo
   members are the RealMLP banks (rho ~0.95): read label-last, the GPT-2 behaves like one more discriminative NN.
   Fold 4 runs in `kernels/detective/s6e11-detany-f4` (dangvudinh, with the anywhere model's fold 4); the 5-fold
   stack test decides.
+
+**Anywhere variant, folds 0-3** (`kernels/detective/s6e11-anyw-f01`, `-f23`, acc3 2x T4; 8 epochs at 44-48 min each,
+readouts ~2.9 h). Fold screens (`work/logs/anyw_screen_f01.log`, `anyw_screen_f23.log`; diagnostics: no fold gate):
+
+| fold | label-last OOF | label-first OOF | target-first LMs on the fold (0103 / 0133 / 0134) | both readouts | label-last | label-first |
+|---|---|---|---|---|---|---|
+| 0 | 0.94088 | 0.94510 | 0.94901 / 0.94846 / 0.94926 | -0.83 +/- 2.17u | +0.41 +/- 1.66u | -1.34 +/- 1.44u |
+| 1 | 0.94457 | 0.94854 | 0.95044 / 0.95005 / 0.94993 | -2.87 +/- 1.92u | -2.73 +/- 1.72u | -0.18 +/- 0.74u |
+| 2 | 0.94819 | 0.95131 | 0.95495 / 0.95557 / 0.95545 | -0.61 +/- 2.42u | -0.31 +/- 1.88u | -0.17 +/- 1.46u |
+| 3 | 0.94396 | 0.94716 | 0.94934 / 0.95020 / 0.94990 | -3.65 +/- 3.28u | -1.10 +/- 2.83u | -2.68 +/- 1.61u |
+
+- Label-last, the be_great LM is just below the 2-way Detective on every fold (-0.0008 to -0.0018). Eight epochs of LM
+  loss do not beat two epochs of the 2-way loss at reading the label last.
+- Label-first, it is 0.0015-0.0042 below the dedicated target-first LMs. The label sits first in only 1 of 24 positions
+  during training.
+- The pre-registered candidate (both readouts together) is negative on all four folds, mean -2.0u. Fold 4 runs in
+  `s6e11-detany-f4`; the 5-fold stack test decides.

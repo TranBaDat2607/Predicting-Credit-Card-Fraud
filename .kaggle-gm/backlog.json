@@ -806,5 +806,26 @@
   "screen_gain": null,
   "full_gain": null,
   "created": "2026-11-24T21:17:41"
+ },
+ {
+  "id": 44,
+  "idea": "LM typicality: give the stack the n42 LM's log q(x) and its interaction with the LM's LLR (0103), so it can trust the LM more on typical rows (studies/lm_typicality)",
+  "evidence": "in-sample, by log q(x) quintile: coef of 0103 given 0109 +0.04 (least typical) -> +1.27 (most typical); stack coef 3.1 -> 1.4. Order-spread shows no pattern. Earlier gating (#40, LM-GBDT disagreement) lost -9u cross-fitted",
+  "source": "error-analysis",
+  "gain": 2.0,
+  "prob": 0.15,
+  "cost": 1.0,
+  "gpu_hours": 0.0,
+  "status": "done",
+  "first_experiment": "",
+  "exp_ids": [
+   "0139_lm-typicality-n42",
+   "0142_stack-0109-typicality"
+  ],
+  "result": "DISCARD: 0109 + 0103 + log q(x) + interaction -1.45u (1/5, t -0.67); typicality columns -2.62u vs 0109+0103. In-sample pattern was not real out of fold. studies/lm_typicality",
+  "screen_gain": null,
+  "full_gain": -1.45e-05,
+  "created": "2026-11-25T09:01:34",
+  "updated": "2026-11-25T09:53:26"
  }
 ]
