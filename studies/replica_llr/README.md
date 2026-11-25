@@ -150,8 +150,8 @@ averaged the total. The prior is low, because the bag showed that a better repli
 
 **Run.** `kernels/replica_llr/s6e11-replica-field` (dangvudinh 2x T4, cap 2.2 h, inside the 2.5 h left before the
 11-28 reset): replica r42, every train + test row, 2 field orders (order seed 3), T 0.7, no truncation,
-`src/score_replica.py --per-field` (each field's ", col is value" tokens; the sums add up to the row's total exactly,
-checked on 48 rows).
+`src/score_replica.py --per-field` (each field's ", col is value" tokens. The 24 sums equal the row's total minus the
+END token; the 48-row check printed 3 decimals, where END rounds to 0).
 
 **Member (primary).** Per-field LLR = mean over the 2 orders of log q(field | ..., True) − log q(field | ..., False),
 24 columns, standardized inside each training part. An L2 logistic regression (C = 1, fixed) is fitted on the 4
