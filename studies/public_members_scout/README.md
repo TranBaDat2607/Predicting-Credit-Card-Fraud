@@ -148,6 +148,28 @@ difference 0.0000u), log `work/logs/scout1125_probe.log`.
   notebook's public 0.95077 sits 4.6e-4 below its claimed CV 0.951227.
 - **Decision:** nothing added. Backlog #45 done. The finals 0152 + 0153 stay.
 
+## 11-26 follow-up: the banks posted on 11-25 (kiza123123, adilshamim8), on 0152
+
+**Sources** (`data/ext/dl1126/`): kiza123123's notebooks exp06b-exp11 (17 base members: RealMLP, TabM,
+CatBoost/LightGBM/XGB on PV-TE and digit-TE keys, GLM-boost, a joint GLM, a 2-way logistic, a pure FM, DCNv2, a PBLD
+RealMLP; all on our split, F 22 to 50,767) and adilshamim8/predicting-credit-card-fraud-101 (GLM, LightGBM on the GLM
+residual, XGB, CatBoost, an encoding bag, a chain; its fold file equals ours). The notebooks' own blends were left out.
+
+**Probe:** the 11-25 command on the exact 0152 refit (max fold difference 0.0000u): `scout1126.sh`, log
+`work/logs/scout1126_probe.log`.
+
+| set | stack gain on 0152 |
+|---|---|
+| kiza123123 singles (17) | -0.92 to +0.65u (DCNv2 +0.65 +/- 0.80u, 4/5) |
+| adilshamim8 singles (6) | -0.37 to +0.58u (GLM +0.58 +/- 0.42u, 4/5) |
+| **all 23 together** | **-3.26 +/- 2.50u** (2/5) |
+
+- The three families the pool lacked have the largest unique shares (2-way logistic 0.118, FM 0.093, DCNv2 0.054) and
+  add -0.17, -0.34 and +0.65u.
+- Gradient z reaches +2.8 (PBLD RealMLP, XGB GLM-boost) with stack gains of +0.23 and -0.68u: as on 11-25, a gradient z
+  says little about the refit.
+- **Decision:** nothing added. The finals 0152 + 0153 stay.
+
 ## Rerun
 
 ```sh

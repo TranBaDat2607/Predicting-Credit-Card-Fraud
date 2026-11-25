@@ -416,3 +416,16 @@ spline-logistic member, then hill-climb blend.
   11-28 reset). An in-fold logistic over the replica's 24 per-field LLRs (0161) scores 0.94081 alone, +499u over the
   same orders' total. Numeric fields get weights 0.4-0.7, categorical ~1-1.9. In 0152 it adds +0.27u (0162, 4/5, t 1.19).
   Every replica form is saturated in the stack. Finals unchanged.
+
+## 2026-11-26
+
+- **Semi-supervised anywhere LM pre-registered** (studies/detective, commit dc6ebb9). The anywhere LM's held-out probe
+  still rises at epoch 8, and 440k rows from the same generator (held-out fold + test) carry no usable label. In be_great's
+  format a row without its label is its 24 fields, so the LM can train on them; no LM in the pool does. `--unlab 0.3`
+  adds a fresh 30% of them to each epoch; seed 43; fold 4's second T4 trains the same seed without them as a control.
+  Three kernels built (`s6e11-anyssl-f01` for acc3, `-f23` / `-f4` for dangvudinh); CPU dry runs passed. dangvudinh
+  has 1.4 GPU-h until the 11-28 reset.
+- **Public banks posted on 11-25** (studies/public_members_scout): kiza123123 exp06b-exp11 (17 members, among them FM,
+  DCNv2 and a 2-way logistic, families the pool lacked) and adilshamim8 (6), all on our split. On the exact 0152 refit:
+  singles -0.92 to +0.65u, all 23 together -3.26 +/- 2.50u (2/5). Nothing added. The only new forum thread is TabH2O,
+  already dropped with the TFM family.
