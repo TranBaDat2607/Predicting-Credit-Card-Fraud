@@ -127,3 +127,27 @@ The five shares sum to +6.4u, close to the +6.0u total. The gain is spread acros
 one of them. Inside 0152 the Detective adds little: the anywhere model's label-last readout already holds most of
 what it brings. A second Detective seed is not worth GPU time. The replica, the cheapest family to retrain, carries
 the largest share.
+
+## Semi-supervised anywhere LM (fixed 11-26 02:40 +07, before any run)
+
+**Why.** The anywhere LM (0147/0148) learns the generator's rows with the label as one more field. Its held-out probe
+still rises at epoch 8 on every fold (+3 to +4e-4 from epoch 6 to 8), so it is short of data or steps. 440k rows per fold
+come from the same generator but carry no usable label: the held-out fold and the test rows. In be_great's format a
+row without a label is simply its 24 fields, so the LM can train on them (semi-supervised; no label of theirs is ever
+read). That is a data view no member has: every LM in the pool, public or own, trains on the labelled rows only. The
+prior is low (every LM-family improvement so far stayed under +1u in the stack), but the quota would otherwise expire.
+
+**Run.** `src/train_detective.py --loss any --unlab 0.3`: each epoch = the 4 training folds (labelled) + a fresh random
+30% of the held-out fold + test rows (no label field). Seed 43 (0147/0148 used 42), replica r42 init, 8 epochs, batch
+32, lr 5e-5 (as 0147/0148). Readouts: label-last 4 orders per OOF row / 2 per test row, label-first 4 / 2 (0147/0148
+used 8 / 4; order noise is under 10u for one LM, studies/lm_coverage B). Kernels `kernels/detective/s6e11-anyssl-f01`,
+`-f23`, `-f4` (2x T4 each, ~9 h). On fold 4 the second T4 trains the same seed without the unlabeled rows
+(`anyw_ctl/`), as a one-fold control of the semi-supervised effect.
+
+**Members.** As 0147 / 0148 (`studies/detective/assemble.py`): label-last log-odds (mean over orders) and label-first
+LLR (LSE over orders), test = mean of the 5 fold models.
+
+**Test.** 0152 + both new readouts against 0152 (`stack_plus.py`). Keep, i.e. rebuild 0152 and its hedge, submit them
+and ask the user about the finals, if the mean gain > 0 with >= 4/5 folds up and fold-paired t >= 2. Inconclusive if it
+is positive but under that; discard otherwise. Diagnostics: single AUCs against 0147 / 0148; fold 4 with and without the
+unlabeled rows; the probe curves.

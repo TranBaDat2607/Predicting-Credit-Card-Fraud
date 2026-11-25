@@ -24,8 +24,9 @@ W, INP = os.environ.get("KG_WORKING", "/kaggle/working"), os.environ.get("KG_INP
 DEV = os.environ.get("KG_DEV", "cuda")
 CODE, HOME = os.path.join(W, "code"), os.path.join(W, "lmhome")
 LOSSES = CFG.get("losses") or [CFG.get("loss", "two_way")] * len(CFG["queues"])
-OUTS = {l: os.path.join(W, "anyw" if l == "any" else "det") for l in set(LOSSES)}
-OUT = OUTS[LOSSES[0]]
+OUTN = [(CFG.get("outdirs") or [""] * len(LOSSES))[gi] or ("anyw" if l == "any" else "det") for gi, l in enumerate(LOSSES)]
+OUTS = {n: os.path.join(W, n) for n in set(OUTN)}                      # per GPU: --out0/--out1 keep two runs of a fold apart
+OUT = OUTS[OUTN[0]]
 DEADLINE = T0 + CFG["hours"] * 3600 - 20 * 60
 
 
@@ -84,7 +85,7 @@ codes = {}
 
 def worker(gi, folds):
     loss = LOSSES[gi]
-    OUT = OUTS[loss]
+    OUT = OUTS[OUTN[gi]]
     for f in folds:
         if os.path.exists(os.path.join(OUT, f"test_{f}.npy")) and (loss != "any" or
                                                                 os.path.exists(os.path.join(OUT, f"tf_test_{f}.npy"))):
@@ -97,13 +98,16 @@ def worker(gi, folds):
                "--epochs", str((CFG.get("epochs_per") or [CFG["epochs"]] * 2)[gi]), "--bs", str(CFG["bs"]), "--lr", str(CFG["lr"]), "--K", str(CFG["K"]),
                "--K-test", str(CFG["K_test"]), "--seed", str(CFG["seed"]), "--out", OUT, "--deadline", str(DEADLINE),
                "--loss", loss, "--tf-K", str(CFG.get("tf_K", 8)), "--tf-K-test", str(CFG.get("tf_K_test", 4))]
+        u = (CFG.get("unlab_per") or [CFG.get("unlab", 0)] * 2)[gi]
+        if u:
+            cmd += ["--unlab", str(u)]
         if CFG.get("smoke"):
             cmd += ["--smoke", str(CFG["smoke"]), "--base", "tiny"]
         with open(os.path.join(W, f"gpu{gi}.log"), "a") as lg:
             r = subprocess.run(cmd, env=dict(env, CUDA_VISIBLE_DEVICES=str(gi), DEV=DEV, LM_HOME=HOME, AMP="float16",
                                              BASE="tiny" if CFG.get("smoke") else "distilgpt2"),
                                stdout=lg, stderr=subprocess.STDOUT)
-        codes[f"{f}{'a' if loss == 'any' else ''}"] = r.returncode
+        codes[f"{OUTN[gi]}:{f}"] = r.returncode
         say(f"gpu{gi}: fold {f} ({loss}) exit {r.returncode}")
         if r.returncode:
             return
@@ -203,6 +207,12 @@ def main():
     ap.add_argument("--tf-K", type=int, default=8, help="--loss any: label-first readout orders per OOF row")
     ap.add_argument("--tf-K-test", type=int, default=4, help="--loss any: label-first readout orders per test row")
     ap.add_argument("--smoke", type=int, default=0, help="test builds (tiny model, few rows)")
+    ap.add_argument("--unlab", type=float, default=0.0, help="--loss any: fraction of the unlabeled rows (held-out fold + "
+                                                           "test, no label field) added to each epoch (src/train_detective.py)")
+    ap.add_argument("--unlab0", type=float, default=None, help="override --unlab for gpu0's queue")
+    ap.add_argument("--unlab1", type=float, default=None, help="override --unlab for gpu1's queue")
+    ap.add_argument("--out0", default="", help="output folder name for gpu0's queue (default anyw/ or det/ by loss)")
+    ap.add_argument("--out1", default="", help="output folder name for gpu1's queue")
     a = ap.parse_args()
     files = {rel: base64.b64encode((ROOT / rel).read_bytes()).decode()
              for rel in ("third_party/megayak_lm/lm_member.py", "src/train_detective.py", "src/score_replica.py")}
@@ -211,7 +221,9 @@ def main():
     cfg = dict(files=files, ckpt_name=a.ckpt_name, queues=q, epochs=a.epochs, bs=a.bs, lr=a.lr, K=a.K,
                K_test=a.K_test, seed=a.seed, hours=a.hours, smoke=a.smoke, fills=fills, fill_K=a.fill_K,
                fill_K_test=a.fill_K_test, fill_min=a.fill_min, loss=a.loss, tf_K=a.tf_K, tf_K_test=a.tf_K_test,
-               losses=[a.loss0 or a.loss, a.loss1 or a.loss], epochs_per=[a.epochs0 or a.epochs, a.epochs1 or a.epochs])
+               losses=[a.loss0 or a.loss, a.loss1 or a.loss], epochs_per=[a.epochs0 or a.epochs, a.epochs1 or a.epochs],
+               unlab=a.unlab, unlab_per=[a.unlab if a.unlab0 is None else a.unlab0,
+                                         a.unlab if a.unlab1 is None else a.unlab1], outdirs=[a.out0, a.out1])
     d = ROOT / "kernels/detective" / a.slug
     d.mkdir(parents=True, exist_ok=True)
     (d / "run.py").write_text(RUN.replace("__CFG__", base64.b64encode(json.dumps(cfg).encode()).decode()))

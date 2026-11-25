@@ -41,6 +41,9 @@ ap.add_argument("--loss", default="two_way", choices=["two_way", "any"],
                      "every token with the label at a random position (be_great training; the S6E10 winner read this model label-last)")
 ap.add_argument("--tf-K", type=int, default=8, help="--loss any: label-first readout, field orders per OOF row")
 ap.add_argument("--tf-K-test", type=int, default=4, help="--loss any: label-first readout, field orders per test row")
+ap.add_argument("--unlab", type=float, default=0.0,
+                help="--loss any: each epoch also trains on this fraction of the unlabeled rows (the held-out fold + test), "
+                     "written without the label field; their labels are never read")
 ap.add_argument("--score-only", type=int, default=0, help="seed of an extra scoring pass with the saved fold model "
                 "det_<f>.pt (no training): writes oof_<f>_s<seed>.npy [K orders] and test_<f>_s<seed>.npy [K-test orders]")
 a = ap.parse_args()
@@ -126,6 +129,12 @@ ev = np.r_[va[y[va] == 1], rs.choice(va[y[va] == 0], min(a.eval_n, int((y[va] ==
 if a.smoke:
     tr, va, te = rs.choice(tr, a.smoke, replace=False), np.r_[va[y[va] == 1][:a.smoke // 4], va[y[va] == 0][:a.smoke]], te[:a.smoke]
     ev = va
+unl = np.r_[va, te]                                                     # --unlab: rows whose label is never read
+n_u = int(round(a.unlab * len(unl))) if a.loss == "any" else 0
+islab = torch.zeros(ntr + nte, dtype=torch.bool, device=dev)
+islab[torch.as_tensor(tr, device=dev)] = True
+if n_u:
+    log(f"semi-supervised: {n_u} of {len(unl)} unlabeled rows (held-out fold + test, no label field) join each epoch")
 m = L.load_lm(g, a.replica)
 ck = out / f"det_{f}.pt"
 if a.score_only:                                                        # extra field orders from the saved fold model
@@ -152,7 +161,7 @@ if state.exists():
     m.load_state_dict(st["model"]); opt.load_state_dict(st["opt"]); scaler.load_state_dict(st["scaler"])
     start_ep = int(st["epoch"]) + 1
     log(f"resumed after epoch {start_ep}")
-per = len(tr) // a.bs
+per = (len(tr) + n_u) // a.bs
 total = per * a.epochs
 curve = json.loads((out / f"eval_{f}.json").read_text()) if (out / f"eval_{f}.json").exists() else {}
 torch.manual_seed(a.seed * 1000 + f)
@@ -161,7 +170,9 @@ t0 = time.time()
 for ep in range(start_ep, a.epochs):
     gen = torch.Generator(device=dev)
     gen.manual_seed(a.seed * 1000 + 10 * f + ep)
-    bt, tbl = R.batches(tr, a.bs, np.random.RandomState((a.seed * 1000 + 10 * f + ep) % 2**31))
+    rows_ep = tr if not n_u else np.r_[tr, np.random.RandomState((a.seed * 1000 + 10 * f + ep + 500) % 2**31).choice(
+        unl, n_u, replace=False)]
+    bt, tbl = R.batches(rows_ep, a.bs, np.random.RandomState((a.seed * 1000 + 10 * f + ep) % 2**31))
     run, seen = 0.0, 0
     for s in range(per):
         step = ep * per + s
@@ -170,7 +181,7 @@ for ep in range(start_ep, a.epochs):
         idx = bt[s]
         lab = ydev[idx]
         if a.loss == "any":                                             # be_great: every field + the label, fresh order
-            inp, tgt = R.assemble_any(idx, lab, gen, tbl[s] + 2)
+            inp, tgt = R.assemble_any(idx, lab, gen, tbl[s] + 2, labeled=islab[idx] if n_u else None)
             with torch.autocast(dev, dtype=L.AMP, enabled=CUDA):
                 lg = m(inp)
             loss = F.cross_entropy(lg.float().view(-1, lg.shape[-1]), tgt.reshape(-1), ignore_index=-100)
