@@ -449,3 +449,5 @@ spline-logistic member, then hill-climb blend.
   +0.27u, 4/5 folds, t 0.42, so inconclusive by the pre-registered rule (keep needs t >= 2). The fold-4 control moves
   as much as a new seed does. No second seed: even a doubled effect is noise. Backlog #51 done; 32.3 GPU-h. Finals
   unchanged: 0152 + 0153.
+- **0165 submitted at the user's request (from main): public 0.95324** vs 0152 0.95323 (+1u; public paired SE ~1.9u).
+  With CV +0.27u (t 0.42) the two are practically equivalent, so the finals stay 0152 + 0153: no change on Kaggle.
