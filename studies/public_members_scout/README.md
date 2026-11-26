@@ -170,6 +170,13 @@ residual, XGB, CatBoost, an encoding bag, a chain; its fold file equals ours). T
   says little about the refit.
 - **Decision:** nothing added. The finals 0152 + 0153 stay.
 
+- **Public top on 11-26 (0.9569-0.9572):** six inference-only notebooks (daoviet, areebbb, monya1, mzishran,
+  dennis6886, sirrajnish) chain each other on goodpjw2008's "board model" (LB 0.95687). By its own account, it is a
+  model of the public board fitted on 244 scored files; each step is chosen by its forecast of the public score. On
+  top come rank extrapolation between two scored files and the same four zero-fraud zones as above (Z1 mrs < 13.1,
+  Z2 vel <= 4.1 & mrs <= 20, Z3/Z4 clean rectangles). Those zones were tested on 11-20: -30.3u when the cutoffs are
+  re-derived on the training folds, +0.3u with the authors' cutoffs. No private value, nothing to take.
+
 ## Rerun
 
 ```sh

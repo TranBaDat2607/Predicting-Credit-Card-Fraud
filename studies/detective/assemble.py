@@ -29,13 +29,18 @@ ap.add_argument("--epochs", type=int, default=2)
 ap.add_argument("--K", type=int, default=0, help="OOF orders per row (default: the fewest any fold has)")
 ap.add_argument("--readout", default="last", choices=["last", "tf"], help="last: label-last log-odds (oof_<f>.npy); tf: the "
                 "label-first readout of a --loss any model (tf_oof_<f>.npy [rows, K, 2]), log-sum-exp over orders per label")
+ap.add_argument("--seed", type=int, default=42, help="training seed of the fold models (for the record)")
+ap.add_argument("--unlab", type=float, default=0.0, help="share of the unlabeled held-out + test rows each epoch saw, "
+                "written without the label field (train_detective.py --unlab; for the record)")
+ap.add_argument("--fill-test", action="store_true", help="allow one fold model without a test readout (cut by the "
+                "session cap): the test prediction is then the mean of the other four fold models; recorded in params")
 a = ap.parse_args()
 t0 = time.time()
 y = pd.read_csv(os.path.join(ROOT, "data/train.csv"), usecols=["is_fraud"]).is_fraud.to_numpy().astype(int)
 folds = pd.read_csv(os.path.join(ROOT, "data/folds.csv"))["fold"].to_numpy()
 dirs = sorted({d for pat in a.dirs for d in glob.glob(pat)})
 oof = np.full(len(y), np.nan)
-tests, scores, Ks = [], [], []
+tests, scores, Ks, test_folds = [], [], [], []
 def orders(kind, f):
     """the main pass, then extra passes (<kind>_<f>_s<seed>.npy) in seed order; one file per name across dirs"""
     names = {}
@@ -76,13 +81,17 @@ for f in range(5):
     curve = " ".join(f"K{k} {roc_auc_score(y[va], agg(o, k)):.5f}" for k in (1, 2, 4, 8, 16, 32) if k <= o.shape[1])
     if t is not None:
         tests.append(agg(t, Kt))
+        test_folds.append(f)
     print(f"fold {f}: AUC {scores[-1]:.5f} (first {Ks[-1]} of {o.shape[1]} orders; {curve}){'' if t is not None else ' (no test yet)'}")
 done = ~np.isnan(oof)
 if a.preview or not done.all():
     np.save(os.path.join(ROOT, a.out), oof)
     print(f"preview: {int(done.sum())} rows -> {a.out}; nothing logged")
     sys.exit(0)
-assert len(tests) == 5, "test predictions of all five fold models are needed"
+assert len(tests) == 5 or (a.fill_test and len(tests) == 4), \
+    f"test predictions of all five fold models are needed (have folds {test_folds}; --fill-test allows one missing)"
+if len(tests) == 4:
+    print(f"--fill-test: no test readout for fold {sorted(set(range(5)) - set(test_folds))}; test = mean of folds {test_folds}")
 cv = roc_auc_score(y, oof)
 from kgkit.experiment import Ledger  # noqa: E402
 rec = Ledger().log(
@@ -91,7 +100,8 @@ rec = Ledger().log(
     params={"base": "distilgpt2", "init": "n42 GReaT replica (original rows, label anywhere)", "epochs": a.epochs, "batch": 32,
             "lr": 5e-5, "loss": "2-way at the label position" if a.loss == "two_way" else "be_great LM loss, label anywhere",
             "readout": "label last (log-odds)" if a.readout == "last" else "label first (LSE over orders per label)",
-            "orders_oof": Ks, "orders_test": Kt, "amp": "float16"},
+            "orders_oof": Ks, "orders_test": Kt, "amp": "float16", "seed": a.seed,
+            **({"unlab": a.unlab} if a.unlab else {}), **({"test_folds": test_folds} if len(tests) < 5 else {})},
     features=["all raw columns as GReaT text, random field order"], notes=a.notes,
     oof=oof, test_pred=np.mean(tests, 0), parent=a.parent, runtime_s=round(time.time() - t0, 1),
     tags=["lm", "detective", "gpu"])
