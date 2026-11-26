@@ -198,3 +198,24 @@ python studies/detective/assemble.py --dirs 'data/ext/kout-s6e11-anyssl-*/anyw' 
 python studies/lm_generator/stack_plus.py --name stack_0152_ssl --add <0152's ten> --add 0163_anyssl-last-d43 \
     --add 0164_anyssl-tf-d43 --parent 0152_stack-0135-lm5                               # 0165
 ```
+
+## Longer anywhere LM (fixed 11-26 before any run; waits for the user's go-ahead and the 11-28 quota reset)
+
+**Why.** The seed-42 anywhere LM's held-out probe still rose from epoch 6 to 8 on every fold (+4.4, +6.5, +11, +4.9,
++4.8e-4), while the learning rate decayed to zero at epoch 8. The semi-supervised run (above) showed that more rows
+without a label do not help. This tests whether more passes over the labelled rows do.
+
+**Run.** Each fold trains on from 0147/0148's final weights (`det_<f>.pt` in the original kernels' outputs) for
+epochs 9-16: `src/train_detective.py --init-from det_<f>.pt --init-epoch 8 --epochs 16`. Finished runs keep no
+optimizer state, so AdamW starts fresh; the learning rate warms up again over 100 steps to 2.5e-5 (the 16-epoch
+schedule at its midpoint) and decays to 0 at epoch 16. Seed 42 and readouts K 8 OOF / 4 test for both readouts,
+the same orders as 0147/0148, so the new members differ from them only by the extra training. Kernels (built, not
+pushed): `kernels/detective/s6e11-anyw16-f01` and `-f23` on acc3 (they attach its kernels `s6e11-anyw-f01` /
+`-f23`), `-f4` on dangvudinh (attaches `s6e11-detany-f4`); 2x T4, ~9.5 h each, output folder `anyw16/`.
+
+**Members.** As 0147 / 0148, from `anyw16/`.
+
+**Test.** 0152 with 0147 / 0148 replaced by the two 16-epoch readouts, against 0152 (`stack_plus.py`). Keep (rebuild
+0152's hedge, submit both, ask the user about the finals) if mean gain > 0 with >= 4/5 folds up and fold-paired
+t >= 2; inconclusive if positive but under that; discard otherwise. Diagnostics: single AUCs against 0147 / 0148
+(paired per fold, same orders); the probe curve over epochs 9-16; 0152 + both readouts added instead of replacing.
