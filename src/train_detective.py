@@ -35,6 +35,10 @@ ap.add_argument("--eval-n", type=int, default=20000, help="held-out negatives in
 ap.add_argument("--out", required=True)
 ap.add_argument("--smoke", type=int, default=0, help="rows per part, for a CPU test")
 ap.add_argument("--base", default=os.environ.get("BASE", "distilgpt2"))
+ap.add_argument("--init-from", default="", help="weights of a finished run of this fold (det_<f>.pt): train on from "
+                "them from epoch --init-epoch + 1 with a fresh optimizer, warmed up again over 100 steps; ignored once "
+                "this run has its own det_<f>_state.pt")
+ap.add_argument("--init-epoch", type=int, default=0)
 ap.add_argument("--deadline", type=float, default=float(os.environ.get("DEADLINE", 0) or 0), help="unix time: stop cleanly")
 ap.add_argument("--loss", default="two_way", choices=["two_way", "any"],
                 help="two_way: cross-entropy on the label token only, label last (the Detective classifier); any: GReaT LM loss on\n"
@@ -161,8 +165,13 @@ if state.exists():
     m.load_state_dict(st["model"]); opt.load_state_dict(st["opt"]); scaler.load_state_dict(st["scaler"])
     start_ep = int(st["epoch"]) + 1
     log(f"resumed after epoch {start_ep}")
+elif a.init_from:
+    m.load_state_dict(torch.load(a.init_from, map_location=dev, weights_only=True))
+    start_ep = a.init_epoch
+    log(f"init from {a.init_from}: trains on from epoch {start_ep + 1} of {a.epochs}, fresh optimizer")
 per = (len(tr) + n_u) // a.bs
 total = per * a.epochs
+warm0 = a.init_epoch * per if a.init_from else 0                      # warmup restarts where --init-from takes over
 curve = json.loads((out / f"eval_{f}.json").read_text()) if (out / f"eval_{f}.json").exists() else {}
 torch.manual_seed(a.seed * 1000 + f)
 m.train()
@@ -177,7 +186,7 @@ for ep in range(start_ep, a.epochs):
     for s in range(per):
         step = ep * per + s
         for grp in opt.param_groups:
-            grp["lr"] = a.lr * min(1.0, (step + 1) / 100) * max(0.0, 1 - step / total)
+            grp["lr"] = a.lr * min(1.0, (step - warm0 + 1) / 100) * max(0.0, 1 - step / total)
         idx = bt[s]
         lab = ydev[idx]
         if a.loss == "any":                                             # be_great: every field + the label, fresh order

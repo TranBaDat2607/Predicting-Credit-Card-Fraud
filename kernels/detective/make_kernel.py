@@ -98,6 +98,16 @@ def worker(gi, folds):
                "--epochs", str((CFG.get("epochs_per") or [CFG["epochs"]] * 2)[gi]), "--bs", str(CFG["bs"]), "--lr", str(CFG["lr"]), "--K", str(CFG["K"]),
                "--K-test", str(CFG["K_test"]), "--seed", str(CFG["seed"]), "--out", OUT, "--deadline", str(DEADLINE),
                "--loss", loss, "--tf-K", str(CFG.get("tf_K", 8)), "--tf-K-test", str(CFG.get("tf_K_test", 4))]
+        if CFG.get("resume_from"):   # train on from a finished run's fold weights (its readouts are not reused)
+            w0 = sorted(glob.glob(INP + "/**/" + CFG["resume_from"] + f"/det_{f}.pt", recursive=True))
+            if not w0:
+                say(f"gpu{gi}: ABORT fold {f}: no {CFG['resume_from']}/det_{f}.pt under the inputs")
+                codes[f"{OUTN[gi]}:{f}"] = "no init weights"
+                continue
+            cmd += ["--init-from", w0[0], "--init-epoch", str(CFG["init_epoch"])]
+            ev = os.path.join(os.path.dirname(w0[0]), f"eval_{f}.json")
+            if os.path.exists(ev) and not os.path.exists(os.path.join(OUT, f"eval_{f}.json")):
+                shutil.copyfile(ev, os.path.join(OUT, f"eval_{f}.json"))    # the probe curve goes on from there
         u = (CFG.get("unlab_per") or [CFG.get("unlab", 0)] * 2)[gi]
         if u:
             cmd += ["--unlab", str(u)]
@@ -213,17 +223,26 @@ def main():
     ap.add_argument("--unlab1", type=float, default=None, help="override --unlab for gpu1's queue")
     ap.add_argument("--out0", default="", help="output folder name for gpu0's queue (default anyw/ or det/ by loss)")
     ap.add_argument("--out1", default="", help="output folder name for gpu1's queue")
+    ap.add_argument("--resume-from", default="", help="output folder of a finished run (attached with --kernel-source): "
+                    "each fold trains on from its det_<f>.pt (src/train_detective.py --init-from) up to --epochs; this "
+                    "run's folders need other names (--out0/--out1)")
+    ap.add_argument("--init-epoch", type=int, default=8, help="--resume-from: epochs the earlier run trained")
     a = ap.parse_args()
     files = {rel: base64.b64encode((ROOT / rel).read_bytes()).decode()
              for rel in ("third_party/megayak_lm/lm_member.py", "src/train_detective.py", "src/score_replica.py")}
     q = [[int(x) for x in s.split(",") if x != ""] for s in (a.gpu0, a.gpu1)]
+    outs = [o or ("anyw" if l == "any" else "det") for o, l, qq in
+            zip((a.out0, a.out1), (a.loss0 or a.loss, a.loss1 or a.loss), q) if qq]
+    assert not a.resume_from or a.resume_from not in outs, \
+        "--resume-from needs --out0/--out1 folders with other names, or the old readouts count as done"
     fills = [[x for x in s.split(",") if x] for s in (a.fill0, a.fill1)]
     cfg = dict(files=files, ckpt_name=a.ckpt_name, queues=q, epochs=a.epochs, bs=a.bs, lr=a.lr, K=a.K,
                K_test=a.K_test, seed=a.seed, hours=a.hours, smoke=a.smoke, fills=fills, fill_K=a.fill_K,
                fill_K_test=a.fill_K_test, fill_min=a.fill_min, loss=a.loss, tf_K=a.tf_K, tf_K_test=a.tf_K_test,
                losses=[a.loss0 or a.loss, a.loss1 or a.loss], epochs_per=[a.epochs0 or a.epochs, a.epochs1 or a.epochs],
                unlab=a.unlab, unlab_per=[a.unlab if a.unlab0 is None else a.unlab0,
-                                         a.unlab if a.unlab1 is None else a.unlab1], outdirs=[a.out0, a.out1])
+                                         a.unlab if a.unlab1 is None else a.unlab1], outdirs=[a.out0, a.out1],
+               resume_from=a.resume_from, init_epoch=a.init_epoch)
     d = ROOT / "kernels/detective" / a.slug
     d.mkdir(parents=True, exist_ok=True)
     (d / "run.py").write_text(RUN.replace("__CFG__", base64.b64encode(json.dumps(cfg).encode()).decode()))
