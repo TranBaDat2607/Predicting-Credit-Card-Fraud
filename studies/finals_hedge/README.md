@@ -24,3 +24,36 @@ and other stacks' OOFs. On the public board, though, the effect has the same sig
 inputs is too weak to serve as a hedge.
 
 **Decision.** Finals: 0023 (pick 1) and 0038 (pick 2). Ledger: 0034, 0036, 0037 and 0038 (`src/avg_blend.py`).
+
+## Hedge on the new pick-1 candidate (fixed 11-25 18:20 +07, before the run)
+
+0153 = 0110's recipe (equal logit-rank average with goodpjw2008 wide_lm, no fitted weights) with 0152 (0135 + the five
+LM-family members, studies/detective) in place of 0109. Both sides share the wide_lm half, so the paired comparison
+with 0110 measures only 0152 against 0109, at half weight; wide_lm's optimistic OOF cancels. 0153 replaces 0110 as the
+hedge candidate if its gain vs 0110 is positive with >= 4/5 folds up. The finals go through `kgkit final pick` and
+the user's choice.
+
+**Result (11-25).** 0153: CV 0.95266, +8.51u vs 0110 (5/5 folds, fold t 3.15; seed-noise z 1.83). Public 0.95328 vs 0110's
+0.95316 (+12u; public paired SE 7.8u). 0152: public 0.95323 vs 0135's 0.95331 (−8u against a CV gain of +6.0u; public
+paired SE 8.7u). Weighting CV and public by precision: 0152 vs 0135 +2.9 ± 4.1u (P 0.75), 0153 vs 0110 +9.4 ± 3.9u
+(P 0.99). The user chose 0152 + 0153 as finals; `kgkit final pick` ranks that pair first.
+
+## Fresh outer split recheck of the finals' additions (11-25, backlog #46)
+
+**Question.** 156 keep/discard decisions were taken on the same five folds, so the stack-level gains behind the finals
+could be fitted to that partition. Do they hold when the stack's own outer CV uses another split?
+
+**Method.** `recheck_seed7.sh`: `member_probe.py --outer-seed7` refits the 0052 recipe with its outer CV on SKF(5,
+shuffle, 7). Every member keeps its OOF, so this re-tests only the stack level, not the members' own fold choices.
+DeLong paired SE per fold, no seed noise. Log `work/logs/recheck_seed7.log`.
+
+| step | our folds | outer seed 7 |
+|---|---|---|
+| 0052 -> 0109 (+3 PyTabKit NN) | +7.2u, 5/5 | **+7.26 ± 2.52u**, 5/5 |
+| 0109 -> 0135 (+2 Storytellers) | +4.77u, 4/5 | **+5.06 ± 3.87u**, 4/5 |
+| 0135 -> 0152 (+5 LM-family members) | +6.0u, 4/5 | **+4.16 ± 2.59u**, 4/5 (per fold +10.7 +8.0 −13.6 +5.7 +10.0) |
+
+- All three steps keep their sign and roughly their size. On seed 7, the five LM members alone give +0.94, +0.20,
+  +0.75, +1.15 and −0.51u (sum +2.5u), against +4.2u together. As on our folds, the five add more together than
+  apart.
+- **Decision:** the finals 0152 + 0153 stand.

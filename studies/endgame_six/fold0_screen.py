@@ -1,6 +1,7 @@
 """Fold-0 screen of candidate members against 0109 (the proof-of-concept gate of studies/endgame_six/README.md).
 
     python studies/endgame_six/fold0_screen.py name=path [name=path ...] [--ref name] [--halves 10]
+    python studies/endgame_six/fold0_screen.py both=a.npy+b.npy --fold 2    # two columns added as one candidate
 
 A candidate is a .npy with one value per train row (NaN outside fold 0 is fine) or a .npz with `idx` + `oof`
 (several .npz joined with commas are averaged as logits per row, e.g. 4 seeds). On the fold-0 rows: 0109's pool
@@ -66,19 +67,23 @@ def main():
     names = [str(s) for s in z["names"]] + NN
     yr = y[rows]
     cands = {}
+    zb = (base - base.mean(0)) / base.std(0)
+    A = np.column_stack([np.ones(len(yr)), zb])
     for c in a.cands:
         nm, spec = c.split("=", 1)
-        v = load_cand(spec, len(y), rows)
-        zc = logit_rank(v)
-        zb = (base - base.mean(0)) / base.std(0)
-        zz = (zc - zc.mean()) / zc.std()
-        cor = zb.T @ zz / len(zz)
-        k = int(np.argmax(cor))
-        A = np.column_stack([np.ones(len(zz)), zb])
-        r = zz - A @ np.linalg.lstsq(A, zz, rcond=None)[0]
-        print(f"{nm:24s} fold-{a.fold} AUC {roc_auc_score(yr, v):.5f} | closest pool member {names[k]} rho {cor[k]:.4f} "
-              f"| unique share {r.var():.4f}", flush=True)
-        cands[nm] = zc
+        zcs = []
+        for part in spec.split("+"):                 # "a.npy+b.npy": one candidate of several columns, added together
+            v = load_cand(part, len(y), rows)
+            zc = logit_rank(v)
+            zz = (zc - zc.mean()) / zc.std()
+            cor = zb.T @ zz / len(zz)
+            k = int(np.argmax(cor))
+            r = zz - A @ np.linalg.lstsq(A, zz, rcond=None)[0]
+            tag = nm if "+" not in spec else f"{nm}[{os.path.basename(part)}]"
+            print(f"{tag:24s} fold-{a.fold} AUC {roc_auc_score(yr, v):.5f} | closest pool member {names[k]} rho {cor[k]:.4f} "
+                  f"| unique share {r.var():.4f}", flush=True)
+            zcs.append(zc)
+        cands[nm] = np.column_stack(zcs)
     configs = {"base": base}
     for nm, zc in cands.items():
         configs[nm] = np.column_stack([base, zc])

@@ -1,24 +1,25 @@
 {
  "slug": "playground-series-s6e11",
- "when": "2026-11-22 19:59 UTC",
+ "when": "2026-11-25 10:12 UTC",
  "k": 2,
  "ids": [
-  "0110_hedge-0109-widelm",
-  "0135_stack-0109-story2"
+  "0152_stack-0135-lm5",
+  "0153_hedge-0152-widelm"
  ],
- "e_best": 0.9525988094574255,
+ "e_best": 0.952648067760839,
  "top": [
-  "0110_hedge-0109-widelm",
-  "0135_stack-0109-story2"
+  "0152_stack-0135-lm5",
+  "0153_hedge-0152-widelm"
  ],
- "top_e_best": 0.9525988094574255,
+ "top_e_best": 0.952648067760839,
  "method": "clt",
  "size": 239984,
  "candidates": [
-  "0109_stack-0052-nn3",
-  "0110_hedge-0109-widelm",
+  "0152_stack-0135-lm5",
+  "0153_hedge-0152-widelm",
   "0135_stack-0109-story2",
-  "0052_strat-full-cbag",
-  "0099_hedge-cbag-widelm"
+  "0110_hedge-0109-widelm",
+  "0151_stack-0135-detective",
+  "0143_stack-0135-replica-lm0103"
  ]
 }

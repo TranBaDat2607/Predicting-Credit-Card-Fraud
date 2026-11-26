@@ -1,24 +1,24 @@
 {
  "slug": "playground-series-s6e11",
- "at": "2026-11-20T06:36:34Z",
+ "at": "2026-11-24T12:21:01Z",
  "n": 2,
  "selected": [],
  "auto": [
-  "0038_hedge-0023-widelm",
-  "0099_hedge-cbag-widelm"
+  "0135_stack-0109-story2",
+  "0110_hedge-0109-widelm"
  ],
  "tied": false,
  "private": false,
  "board_read": true,
- "rank": 410,
- "teams": 2408,
+ "rank": 501,
+ "teams": 2949,
  "complete": true,
- "score": 0.95309,
+ "score": 0.95331,
  "medal": null,
  "cutoffs": null,
  "tie": [
-  409,
-  410
+  500,
+  505
  ],
  "by": "standing"
 }

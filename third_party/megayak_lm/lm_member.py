@@ -214,12 +214,18 @@ class Rows:
         b = o.reshape(-1, bs)[rs.permutation(len(o) // bs)]
         return torch.as_tensor(b, device=dev), self.lens[b].max(1).tolist()
 
-    def assemble_any(self, idx, lab, gen, T):
-        """A replica row as be_great writes it: every field in a fresh order, the label among them, loss on all tokens."""
+    def assemble_any(self, idx, lab, gen, T, labeled=None):
+        """A replica row as be_great writes it: every field in a fresh order, the label among them, loss on all tokens.
+
+        labeled (optional bool [B]): False leaves the label field out, so the row is its features only (an unlabeled
+        row; its `lab` value is never read)."""
         g = self.g
         B = idx.numel()
         perm = torch.rand(B, g["NC"] + 1, device=dev, generator=gen).argsort(1)
-        f = torch.cat([self.t[idx].long(), self.labf[lab][:, None, :]], 1)
+        lf = self.labf[lab]
+        if labeled is not None:
+            lf = torch.where(labeled[:, None], lf, torch.full_like(lf, -1))
+        f = torch.cat([self.t[idx].long(), lf[:, None, :]], 1)
         seg = f.gather(1, perm[:, :, None].expand(-1, -1, LMAX)).reshape(B, -1)
         valid = seg >= 0
         pos = torch.where(valid, valid.cumsum(1) - 1, torch.full_like(seg, T + 1))

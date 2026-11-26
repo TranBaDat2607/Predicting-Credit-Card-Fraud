@@ -4,7 +4,12 @@ Ranked by (gain x prob) / (human hours + background GPU hours, weighted). Genera
 
 ## Open
 
-(backlog is empty: run /kg-ideas, or `kgkit backlog add`)
+| # | score | idea | gain | prob | human h | GPU h | status | source | result |
+|---|---|---|---|---|---|---|---|---|---|
+| 47 | 0.05 | Per-field LLR decomposition: an LM's log q(x/1)-log q(x/0) split into  | 2 | 0.08 | 3 | 3 | todo | brainstorm |  |
+
+score = gain x prob / (human h + 0.1 x GPU h within the quota + GPU h beyond it); GPU budget until the deadline ~33h (cached quota)
+- **#47** evidence: replica bag 0159 +11.1e-4 alone but -0.3u in 0152 (0160): the replica's improvement lies in the part the other LMs already carry; LM-specific residual behaves like run noise (studies/lm_coverage C); first experiment: rescore replica r42 with per-field sums (score_replica.py --per-field, 4 orders, 2xT4), fold-0 screen of the 24 columns as a group on 0152
 
 ## Tried
 
@@ -48,3 +53,12 @@ Ranked by (gain x prob) / (human hours + background GPU hours, weighted). Genera
 - #38 Board-model public notebooks (goodpjw2008 board-model RealMLP 0.95536, rishabhbafnaiiitd Gram-Schmidt 0.95535, malyshevdanil GPT-2+GLM fusion) -> dropped: LB-fitted, no OOF, zero private value (exps -)
 - #39 TabPack (periodic-embedding MLP, forum 754719) -> dropped: same family as the saturated PyTabKit NNs (exps -)
 - #40 Slice/disagreement corrections on 0109 (per-slice offsets+slopes, family-disagreement gating, LM-tail correction, in-region residual model, ranking/focal member on the contested band) -> dropped: all cross-fitted corrections -2..-115u; remaining loss is the generator noise floor (exps -)
+- #41 Storyteller GPT-2 seed bag: 4-6 more seeds of mojjeed's TPU recipe (8 ep, 32 orders), averaged into one member in 0135's place -> dropped: dropped 11-23: the measured recipe needs a TPU v5e-8 (~4h/seed) and TPU batch sessions queue 10-24h; the 2x T4 port (fp16, loss scale, remat) trains at 11.5k tok/s vs ~717k on the TPU, ~11.7h for 4 epochs of one fold, past a session. Expected gain was +2-5u on 0135. Generator kept: kernels/storyteller_seeds (exps -)
+- #42 Replica LLR member: log q(x|y) under a GReaT replica trained on the 20k original rows only (no synthetic label, honest OOF without folds), several sampling temperatures, LSE over field orders; studies/replica_llr -> done: replica 0136 inconclusive alone (+1.35u on 0135); kept inside 0152 (leave-one-out +2.47u). Bag of 3 replicas (0159, seeds 42/43/44): +11.1e-4 alone, -0.3u in 0152 (0160, 2/5, t -0.44): discard; the replica family is saturated in the stack (exps 0137_stack-0109-replica)
+- #43 Detective: target-last GPT-2 classifier on GReaT text (label last, 2-way loss at the label token, replica init, 2 fixed epochs); the stack has only target-first LMs; studies/detective -> done: KEEP (member): Detective 0146 (CV 0.94432) +1.53u on 0109 (0149, 5/5, fold t 2.27), +1.64u on 0135 (0151, 5/5); anywhere LM 0147+0148 +1.68u on 0109 (0150, 4/5, t 2.39). Row-sampling z ~1, seed-noise z ~0.35: kgkit inconclusive, baseline stays 0109. Screens were negative for anywhere (fit noise at 70k rows). studies/detective (exps 0151_stack-0135-detective)
+- #44 LM typicality: give the stack the n42 LM's log q(x) and its interaction with the LM's LLR (0103), so it can trust the LM more on typical rows (studies/lm_typicality) -> done: DISCARD: 0109 + 0103 + log q(x) + interaction -1.45u (1/5, t -0.67); typicality columns -2.62u vs 0109+0103. In-sample pattern was not real out of fold. studies/lm_typicality (exps 0139_lm-typicality-n42, 0142_stack-0109-typicality)
+- #45 New public OOF banks as 0152 members: xiffly 11 BPE-token XGB/CatBoost models, next2060 GLM-boost/RealMLP, bizziberri digit-TE shallow trees + GLM -> done: no gain: probe on the exact 0152 refit (0.0000u), 20 singles from -0.17 to +1.60u, every one within 1.7 SE (best of 20 ~ noise; xf_10 +1.60 +/- 0.93u 5/5, xf_01 +1.32 +/- 0.88u); all 20 as a group +0.99 +/- 1.97u (4/5). Members' OOF-vs-test agreement with 0152 is normal (test rho +0.001 above OOF, like the Storytellers). work/logs/scout1125_probe.log (exps -)
+- #46 Fresh outer split recheck of the finals: 0135 -> 0152 LM additions and 0109 -> 0135 Storytellers re-scored with the stack's outer CV on SKF seed 7 (members keep their OOF) -> done: holds: stack-level gains on an outer SKF seed-7 split: 0052->0109 +7.26 +/- 2.52u (5/5), 0109->0135 +5.06 +/- 3.87u (4/5), 0135->0152 +4.16 +/- 2.59u (4/5) vs +7.2/+4.8/+6.0u on our folds; finals 0152 + 0153 stand (studies/finals_hedge) (exps -)
+- #48 TabH2O and other new tabular foundation models (LimiX, Mitra, TabDPT) as members -> dropped: dropped: the in-context TFM family is tried (TabPFN #21, TabICL) and TabH2O scores 0.9456 alone, below every pool member that matters (exps -)
+- #49 Full-data refit of own TE-based GBDT/GLM members for the test predictions (instead of fold means) -> dropped: dropped: not measurable on CV (test-only change), and the 90%-rows study bounds its stack effect at +0.4-1.8u; would be chosen on public LB only (exps -)
+- #50 Bayes-ceiling simulation: sample 700k rows from the replica as a known generator (label-first, T 0.7, top-k 50), compare our pipeline's AUC on them with the known exact LLR -> dropped: dropped for the endgame: 5 h hands-on + GPU for a number that cannot raise the private score in the 5 days left (exps -)

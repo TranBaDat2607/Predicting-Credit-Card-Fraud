@@ -329,3 +329,125 @@ spline-logistic member, then hill-climb blend.
 - Seed bag (backlog #41) dropped: the TPU push queued. The 2x T4 port (fp16 + loss scale; remat after an OOM at 20.6
   GiB) trained at 11.5k tok/s vs ~717k on the v5e-8, so one fold of 4 epochs would need ~11.7h. Stopped after ~40 min.
   Generator: kernels/storyteller_seeds/make_kernel.py. Finals stay 0135 + 0110.
+
+
+### 2026-11-24 — Goal: top 3 on the private LB. Leaderboard read, then the two LM readings the stack lacks
+
+- Public LB 11-24: rank 501 / 2,949 at 0.95331 (0135). The top is 0.97051, and 7 teams score 0.960-0.971, against 0.9558
+  for rank 10 one day earlier. "Sean Lee" scores 0.96474 with 1 submission. Two of the top 10 are [Deleted] accounts with
+  10 submissions each, and several teams have consecutive ids (17430005 / 17430007, 17425461 / 17425751 / 17425892).
+  This is public-label probing, partly multi-account, and it says nothing about private. The best public notebooks
+  are board-model files at 0.95569 (LB-fit). The user restated the goal: the private LB, no public fitting.
+- Synthetic frauds copy no value pairs from the 339 original frauds: real pair-match rates equal the shuffled control
+  (1e-4 to 2e-3), within each class too. The generator copies single values only.
+- Two untested readings of the generator, both from the S6E10 winner's write-up (work/s6e10_1st.txt):
+  - **replica LLR** (studies/replica_llr): the n42 GReaT replica, distilgpt2 trained on the original rows only and
+    never shown a synthetic label. Its log q(x | y) at the generator's T ~ 0.7, as an honest OOF member without folds.
+    A CPU fold-0 screen is running (all positives + 10k negatives, 2 orders). The values-only variant drops the
+    column-name tokens; they sum to log(24!), i.e. the replica's field-order choice is ~uniform.
+  - **Detective** (studies/detective): a target-last GPT-2 classifier. In S6E10 it "reads the same row in the opposite
+    direction" and stacks with the Storyteller. Own version: label-last training, 2-way loss, replica init, 2 epochs.
+    The TPU notebook's "anywhere" mode adds the winner's exact Detective (GReaT training read target-last).
+- Gates and decision rules are fixed in both READMEs before any result. Kernels for dangvudinh (2x T4 / TPU v5e-8) are
+  built and dry-run locally. They wait for the account switch.
+
+### 2026-11-25 — Replica LLR closed; Detective and anywhere-label folds 0-3 in; fold 4 on dangvudinh
+
+- **Replica LLR: closed, inconclusive** (studies/replica_llr). Full GPU run, 4.38 GPU-h, every row, 8 orders. Member
+  0136 scores 0.93690 alone with no synthetic label. It adds +1.44u to 0109 (0137) and +1.35u to 0135 (0138), 4/5 folds
+  up each time, t 1.48 / 1.25. Every temperature and values-only variant scores 0.936-0.937 alone. As in S6E10, a
+  replica of the generator is not enough. A top-50 truncation variant is pre-registered as a fill job.
+- **Detective folds 0-3** (2-way, 2 epochs): OOF 0.94208 / 0.94635 / 0.94870 / 0.94477. Fold screens +6.75 / -1.83 /
+  +0.71 / -1.82u (mean +0.95u, 2/4 up). Its nearest pool members are the RealMLP banks (rho ~0.95).
+- **Anywhere-label LM folds 0-3** (be_great loss, 8 epochs, acc3 from a private copy):
+  - Label-last OOF: 0.94088 / 0.94457 / 0.94819 / 0.94396, just under the 2-way Detective on every fold.
+  - Label-first on fold 1: 0.94854, against 0.9499-0.9504 for the target-first LMs.
+- **Fold 4** (anywhere + Detective + the top-50 replica fill): one session on dangvudinh, started 06:57 (+07), ~9.5 h.
+  - acc4 queued every GPU kernel, even a no-data T4 or P100 probe, though nothing else ran there. dangvudinh started at
+    once.
+  - acc4 holds a private copy of the bundle too. The user approved the upload after the auto-mode classifier blocked
+    the first attempt.
+- Filed kgkit issue #147: `gpu push` counts in-flight runs of other registered accounts against the active account's
+  plannable quota.
+- **Public scout:** the 0.9557-0.9560 notebooks are board-model files. They fit a model of the public board on 131-238
+  scored files and step along it, i.e. LB-fit with no private value. No new honest public members: busyaprime's 52 and
+  the extra NN banks were already tested (studies/public_members_scout).
+- **LM typicality (#44): discard** (studies/lm_typicality). The stack seemed to trust the n42 LM's LLR less on atypical
+  rows (low log q(x)). Giving it log q(x) and z(0103) x z(lqx) cost -1.45u on 0109 (0142, 1/5 folds, t -0.67), and
+  -2.62u against 0109 + 0103 alone (0141). The in-sample quintile pattern did not survive cross-fitting.
+- **0143 = 0135 + replica 0136 + n42 LM 0103:** +1.82u vs 0135, 4/5 folds, P(better) 0.68 with seed noise.
+  Inconclusive; a final-pick candidate. `kgkit final pick` ties every pair of 0135 / 0110 / 0143 / 0138 / 0109
+  (correlation 0.999; 0110 + 0143 +1u over the current 0135 + 0110). Filed kgkit issue #148: the pick table rounds
+  gains and errors to 5 decimals and never says when the top sets are tied.
+- **Bug: the top-50 fill ran on the CPU.** `src/score_replica.py` defaulted to `--dev cpu`, and the Detective
+  kernel's fill did not pass `--dev`. It scored 3.3 rows/s (~300 h) and saved nothing. Because it never ends, the
+  fold-4 session runs to its 10 h cap (~17:00 +07). Kaggle keeps the files already written, and GPU 0's epochs held at
+  47.3 min. Fixed (the scorer takes `$DEV`, and fills get `--dev` and the session deadline). The same pre-registered
+  spec runs as `kernels/replica_llr/s6e11-replica-top50` on dangvudinh: 2x T4, 243-290 rows/s, ~2.4 h.
+- **Top-50 replica truncation: discard** (0144/0145, -0.12u on 0109). The replica's top 50 misses a real token on
+  74-79% of orders, so the -30 floor adds noise.
+- **Fold 4 in; 5-fold tests** (studies/detective). The fold-4 session ran to its 10 h cap because of the CPU fill, and
+  Kaggle kept every file. Filed kgkit issue #149: `gpu wait --collect` skips a cap-stopped run.
+  - Detective 0146 (CV 0.94432): +1.53u on 0109 (5/5, fold t 2.27) and +1.64u on 0135.
+  - Anywhere LM 0147 + 0148: +1.68u on 0109 (4/5, t 2.39), although its fold screens were negative. A screen fits the
+    stacker on 70k rows, so it overcharges extra columns.
+  - All three are kept as members. Row-sampling z is ~1 and seed-noise z ~0.35, so the baseline stays 0109.
+- **0152 = 0135 + replica + n42 LM + Detective + anywhere (both readouts): +6.0u vs 0135** (4/5, t 2.09, P(better)
+  0.89), more than the sum of the single additions. Its hedge **0153** (0110's recipe on 0152) is +8.5u vs 0110 (5/5).
+  Public: 0152 0.95323 (0135: 0.95331), 0153 0.95328 (0110: 0.95316). With CV and public combined, 0152 vs 0135 is
+  +2.9u (P 0.75) and 0153 vs 0110 +9.4u (P 0.99). **Finals switched to 0152 + 0153** (user's choice, confirmed on
+  Kaggle).
+- **Leave-one-out of 0152:** replica +2.47u, n42 LM +1.71u, anywhere-tf +1.10u, anywhere-last +0.72u, Detective +0.36u.
+  The replica, the cheapest family to retrain, carries the most. The **replica bag** (seeds 43 and 44, one per T4,
+  pre-registered) runs on dangvudinh: `s6e11-replica-bag`, queued twice, then deleted and re-pushed; ~4.5 h.
+- **Replica bag: discard** (studies/replica_llr). 5.51 GPU-h. Single AUCs: r42 (12 orders) 0.93720, r43 0.93314, r44
+  0.93721; pairwise Pearson 0.945-0.965. The bag 0159 scores 0.93801 alone (+11.1e-4 vs 0136). In 0152's place of 0136
+  (0160) it gives -0.31u (2/5, t -0.44). The replica family is saturated in the stack: a better replica alone adds
+  nothing the four LM members do not already carry.
+- **kg-ideas pass** (backlog #45-#50). Forum: only TabH2O (an in-context TFM, public 0.9456 single; dropped with the
+  TFM family). S6E10 write-ups: all but the 5th were already in the series recon; the 5th is "public OOF + own stack,
+  trust CV". Hot notebooks are public-board fusions (0.9557-0.9569). New public OOF banks since 11-23: xiffly (11
+  BPE-token XGB/CatBoost models on another split, F ~1), next2060 (GLM-boost, RealMLP), bizziberri (digit-TE trees,
+  GLM). megayak's LM update adds only a fold-0 GPT-2 medium run.
+- **Fresh outer split recheck** (studies/finals_hedge, backlog #46): with the stack's outer CV on SKF seed 7, 0052 ->
+  0109 +7.26u (5/5), 0109 -> 0135 +5.06u (4/5), 0135 -> 0152 +4.16u (4/5), against +7.2 / +4.8 / +6.0u on our folds.
+  The finals' additions hold.
+- **Per-field replica LLR (#47): inconclusive** (studies/replica_llr). dangvudinh 1.11 GPU-h (its last hours before the
+  11-28 reset). An in-fold logistic over the replica's 24 per-field LLRs (0161) scores 0.94081 alone, +499u over the
+  same orders' total. Numeric fields get weights 0.4-0.7, categorical ~1-1.9. In 0152 it adds +0.27u (0162, 4/5, t 1.19).
+  Every replica form is saturated in the stack. Finals unchanged.
+
+## 2026-11-26
+
+- **Semi-supervised anywhere LM pre-registered** (studies/detective, commit dc6ebb9). The anywhere LM's held-out probe
+  still rises at epoch 8, and 440k rows from the same generator (held-out fold + test) carry no usable label. In be_great's
+  format a row without its label is its 24 fields, so the LM can train on them; no LM in the pool does. `--unlab 0.3`
+  adds a fresh 30% of them to each epoch; seed 43; fold 4's second T4 trains the same seed without them as a control.
+  Three kernels built (`s6e11-anyssl-f01` for acc3, `-f23` / `-f4` for dangvudinh); CPU dry runs passed. dangvudinh
+  has 1.4 GPU-h until the 11-28 reset.
+- **Public banks posted on 11-25** (studies/public_members_scout): kiza123123 exp06b-exp11 (17 members, among them FM,
+  DCNv2 and a 2-way logistic, families the pool lacked) and adilshamim8 (6), all on our split. On the exact 0152 refit:
+  singles -0.92 to +0.65u, all 23 together -3.26 +/- 2.50u (2/5). Nothing added. The only new forum thread is TabH2O,
+  already dropped with the TFM family.
+- **All five semi-supervised folds running** (studies/detective): acc3 folds 0-1 (fold 0's T4 runs at 170 rows/s, so its
+  last readout may need a short recovery session), acc4 folds 2-3 (queued, re-pushed, running) and fold 4 + control
+  (pushed with `--force` at the user's approval over kgkit's quota miscount, #147). Throughput 170-191 rows/s per T4.
+- **Repo audit re-read:** the 5 "competition data in git" flags are false positives: 4 of our own scripts and a TabPFN
+  run-metadata JSON (no features or labels), flagged as exact copies of kernel outputs that `gpu collect` brought back
+  under data/ext/. No history rewrite is needed before going public. Filed plugin issue #150.
+- **Public top 0.9569-0.9572 (11-25/26)** is board-fitted: six inference-only notebooks chain on goodpjw2008's "board
+  model", which by its own account fits a model of the public board on 244 scored files and steps where its forecast
+  rises. On top come rank extrapolation and the four zero-fraud zones that we already tested on 11-20 (-30u when
+  re-derived on the training folds). No private value; nothing taken (studies/public_members_scout).
+- **Mid-run probes (seed 43 SSL vs seed 42 anywhere, same epoch):** fold 0 -6/+2e-4 at epochs 4/5, fold 1 +13/+3/+1e-4
+  at 4-6, fold 2 +2/-9e-4 at 4/5, fold 3 +0.5e-4 at 4. On fold 4, SSL minus the no-unlabeled control (same seed):
+  -12/-15/-6e-4 at epochs 3-5. Within run noise; the K 4 readouts decide. `assemble.py --fill-test` is ready in case the
+  cap cuts fold 0's last test readout (test = mean of the other four fold models, recorded in params).
+- **Semi-supervised LM result: inconclusive, not pooled** (studies/detective, ledger 0163-0165). All five folds finished;
+  fold 0's label-first OOF beat acc3's cap by ~4 min, and its cut test readout uses `--fill-test`. Members: label last
+  0163 CV 0.943062 (+11.8u vs 0147, 3/5), label first 0164 0.946612 (-29.5u vs 0148, 1/5). 0152 + both = 0165:
+  +0.27u, 4/5 folds, t 0.42, so inconclusive by the pre-registered rule (keep needs t >= 2). The fold-4 control moves
+  as much as a new seed does. No second seed: even a doubled effect is noise. Backlog #51 done; 32.3 GPU-h. Finals
+  unchanged: 0152 + 0153.
+- **0165 submitted at the user's request (from main): public 0.95324** vs 0152 0.95323 (+1u; public paired SE ~1.9u).
+  With CV +0.27u (t 0.42) the two are practically equivalent, so the finals stay 0152 + 0153: no change on Kaggle.

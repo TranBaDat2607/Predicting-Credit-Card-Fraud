@@ -122,6 +122,61 @@ value counts (train + test) for the six high-cardinality floats, the written dec
   public PyTabKit members saturate the family.
 - No GPU runs: both the NN family (here) and the LM family (`studies/lm_coverage`) are saturated.
 
+## 11-25 follow-up: the public OOF banks posted since 11-23, on 0152
+
+**Sources** (`data/ext/dl1125/`): xiffly/s6e11-eleven-models-oof-0-951227 (11 members: 7 BPE-token XGB plans, an XGB
+frequency block, 2 CatBoost token models, a "posterior BPE token" model; 20-fold or SKF seed 20261126, fold F ~1 on our
+split), next2060/s6e11-next2060-oof (GLM-boost, GLM-boost with pair keys, RealMLP; our split), bizziberri/s6e11-digit-te-
+shallow-trees-oof (GLM, 3-4 leaf LightGBM/XGB, GLM-boost; our split). megayak's 11-23 LM update adds only a fold-0 GPT-2
+medium run (its 5-fold file is unchanged).
+
+**Probe:** `member_probe.py` on the exact 0152 refit (`--base-add` its 10 added members, `--ref 0152`, max fold
+difference 0.0000u), log `work/logs/scout1125_probe.log`.
+
+| set | stack gain on 0152 |
+|---|---|
+| next2060 singles (3) | −0.17 to +0.60u (every one within 1 SE) |
+| bizziberri singles (6) | −0.13 to +0.41u (bz_xgb2 +0.35 ± 0.17u, 5/5) |
+| xiffly singles (11) | −0.11 to +1.60u (xf_10 freq block +1.60 ± 0.93u 5/5, xf_01 +1.32 ± 0.88u, xf_09 +1.28 ± 0.85u) |
+| **all 20 together** | **+0.99 ± 1.97u** (4/5) |
+
+- Every new member correlates 0.992-0.999 with a pool member. The xiffly members' unique parts correlate 0.72 with
+  one another (reruns of one signal); their gradient z is +2.0 to +3.3, but the best single gain is 1.7 SE, about the
+  best of 20 draws of noise.
+- OOF-vs-test check: each member's rank correlation with 0152 is 0.001-0.010 higher on test than on OOF, as for the
+  members already kept (Storytellers +0.0012, n42 LM +0.0014). Nothing points to an inflated OOF, although the xiffly
+  notebook's public 0.95077 sits 4.6e-4 below its claimed CV 0.951227.
+- **Decision:** nothing added. Backlog #45 done. The finals 0152 + 0153 stay.
+
+## 11-26 follow-up: the banks posted on 11-25 (kiza123123, adilshamim8), on 0152
+
+**Sources** (`data/ext/dl1126/`): kiza123123's notebooks exp06b-exp11 (17 base members: RealMLP, TabM,
+CatBoost/LightGBM/XGB on PV-TE and digit-TE keys, GLM-boost, a joint GLM, a 2-way logistic, a pure FM, DCNv2, a PBLD
+RealMLP; all on our split, F 22 to 50,767) and adilshamim8/predicting-credit-card-fraud-101 (GLM, LightGBM on the GLM
+residual, XGB, CatBoost, an encoding bag, a chain; its fold file equals ours). The notebooks' own blends were left out.
+
+**Probe:** the 11-25 command on the exact 0152 refit (max fold difference 0.0000u): `scout1126.sh`, log
+`work/logs/scout1126_probe.log`.
+
+| set | stack gain on 0152 |
+|---|---|
+| kiza123123 singles (17) | -0.92 to +0.65u (DCNv2 +0.65 +/- 0.80u, 4/5) |
+| adilshamim8 singles (6) | -0.37 to +0.58u (GLM +0.58 +/- 0.42u, 4/5) |
+| **all 23 together** | **-3.26 +/- 2.50u** (2/5) |
+
+- The three families the pool lacked have the largest unique shares (2-way logistic 0.118, FM 0.093, DCNv2 0.054) and
+  add -0.17, -0.34 and +0.65u.
+- Gradient z reaches +2.8 (PBLD RealMLP, XGB GLM-boost) with stack gains of +0.23 and -0.68u: as on 11-25, a gradient z
+  says little about the refit.
+- **Decision:** nothing added. The finals 0152 + 0153 stay.
+
+- **Public top on 11-26 (0.9569-0.9572):** six inference-only notebooks (daoviet, areebbb, monya1, mzishran,
+  dennis6886, sirrajnish) chain each other on goodpjw2008's "board model" (LB 0.95687). By its own account, it is a
+  model of the public board fitted on 244 scored files; each step is chosen by its forecast of the public score. On
+  top come rank extrapolation between two scored files and the same four zero-fraud zones as above (Z1 mrs < 13.1,
+  Z2 vel <= 4.1 & mrs <= 20, Z3/Z4 clean rectangles). Those zones were tested on 11-20: -30.3u when the cutoffs are
+  re-derived on the training folds, +0.3u with the authors' cutoffs. No private value, nothing to take.
+
 ## Rerun
 
 ```sh
@@ -133,4 +188,8 @@ python studies/public_members_scout/select_lofo.py
 python studies/lm_generator/stack_plus.py --name stack_0052_nn3 --add 0106_pub-megayak-realmlp8 --add 0107_pub-yekenot-realmlp-ptk --add 0108_pub-yekenot-tabm-ptk
 python studies/public_members_scout/resid_booster.py --base 0109_stack-0052-nn3
 python studies/public_members_scout/zero_zone_probe.py
+# 11-25 follow-up on 0152 (A=artifacts, X/N/B = the three banks under data/ext/dl1125/):
+python studies/public_members_scout/member_probe.py m106=$A/0106_pub-megayak-realmlp8/oof.npy ... m148=$A/0148_anyw-tf-d42/oof.npy \
+  n2060_glmboost=$N/oof.csv:glmboost ... bz_glm=$B/oof.csv:glm ... xf_01_xgb_token_plan_v0=$X/01_xgb_token_plan_v0/predictions.npz:oof_margin ... \
+  --base-add m106,m107,m108,m133,m134,m136,m103,m146,m147,m148 --ref 0152_stack-0135-lm5 --grad --group
 ```
