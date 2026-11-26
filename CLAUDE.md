@@ -82,10 +82,8 @@ which loads only when opened; results go in `python -m kgkit ledger decide` and 
   0136, n42 LM 0103, Detective 0146, anywhere LM 0147/0148): CV 0.952613, +6.0u vs 0135, public 0.95323.
   0153 = 0110's hedge recipe on 0152 (50/50 logit-rank with wide_lm): CV 0.95266, +8.5u vs 0110, public 0.95328.
   Previous finals 0135 + 0110. CV + public combined: 0152 vs 0135 +2.9u (P 0.75), 0153 vs 0110 +9.4u (P 0.99).
-- Running (backlog #51, pre-registered in studies/detective): semi-supervised anywhere LM (held-out + test rows without
-  the label field, seed 43). acc3 `s6e11-anyssl-f01` (ends ~06:20 UTC 11-26; fold 0's last readout may hit the cap:
-  recovery plan in the README), acc4 `-f23` + `-f4` (fold 4 + no-unlabeled control; ~07:30 UTC). Background waiters
-  collect into data/ext/kout-s6e11-anyssl-*; then assemble both readouts and test 0152 + them (keep: >0, >=4/5, t>=2).
+- Semi-supervised anywhere LM (backlog #51, 11-26): inconclusive, not pooled. 0152 + its two readouts (0163/0164) =
+  0165, +0.27u, 4/5, t 0.42 (studies/detective). No runs in flight; nothing left in the backlog.
 - Everything else is closed. Within noise of 0152: replica bag/top-50/per-field, typicality, public banks of 11-23
   (xiffly/next2060/bizziberri) and 11-25 (kiza123123 incl. FM/DCNv2, adilshamim8: all 23 -3.3u). Finals' additions hold
   on an outer seed-7 split (studies/finals_hedge). Earlier within noise: own LMs, AO-ARM, masking/recon, MLP, GLM-boost,

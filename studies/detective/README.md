@@ -168,3 +168,33 @@ LLR (LSE over orders), test = mean of the 5 fold models.
 and ask the user about the finals, if the mean gain > 0 with >= 4/5 folds up and fold-paired t >= 2. Inconclusive if it
 is positive but under that; discard otherwise. Diagnostics: single AUCs against 0147 / 0148; fold 4 with and without the
 unlabeled rows; the probe curves.
+
+### Result (11-26): inconclusive, not pooled
+
+All five folds ran to the end. On acc3, fold 0's label-first OOF was written ~4 min before the 10.5 h cap; its
+label-first test readout was cut, so that member's test is the mean of fold models 1-4 (`assemble.py --fill-test`, as
+planned; OOF unaffected). 32.3 GPU-h in all (acc3 10.5, acc4 11.3 + 10.5).
+
+| member | CV | folds | vs the seed-42 counterpart (K 8) |
+|---|---|---|---|
+| 0163 label last (K 4) | 0.943062 | 0.94144 0.94414 0.94857 0.94366 0.93807 | +11.8u vs 0147, 3/5 folds |
+| 0164 label first (K 4) | 0.946612 | 0.94497 0.94824 0.95123 0.94604 0.94285 | -29.5u vs 0148, 1/5 folds |
+
+- **Test:** 0165 = 0152 + 0163 + 0164: CV 0.952614, **+0.27u, 4/5 folds, fold-paired t 0.42** (keep needs t >= 2);
+  practically equivalent (ROPE P 1.00). Inconclusive by the rule fixed above. No second seed: even a doubled effect
+  stays inside the noise. Finals unchanged (0152 + 0153).
+- **Fold-4 control** (same seed 43, no unlabeled rows): SSL minus control -1.2e-4 (label last), +4.6e-4 (label first).
+  Two seeds without SSL differ by +9.0e-4 / -3.6e-4 on the same fold. Rank correlation SSL-control 0.9917,
+  control-seed 42 0.9921: the unlabeled rows move the model about as much as a new seed does.
+- **Probe curves** (SSL seed 43 minus seed 42, same epoch): -6 to +13e-4, no consistent sign.
+- **Reading:** the 440k extra rows without a label do not help either label readout. Whatever keeps the probe
+  rising at epoch 8, more unlabeled rows from the generator do not supply it.
+
+```sh
+python studies/detective/assemble.py --dirs 'data/ext/kout-s6e11-anyssl-*/anyw' --loss any --epochs 8 --readout last \
+    --seed 43 --unlab 0.3 --name anyssl_last_d43 --parent 0147_anyw-last-d42            # 0163
+python studies/detective/assemble.py --dirs 'data/ext/kout-s6e11-anyssl-*/anyw' --loss any --epochs 8 --readout tf \
+    --seed 43 --unlab 0.3 --fill-test --name anyssl_tf_d43 --parent 0148_anyw-tf-d42    # 0164
+python studies/lm_generator/stack_plus.py --name stack_0152_ssl --add <0152's ten> --add 0163_anyssl-last-d43 \
+    --add 0164_anyssl-tf-d43 --parent 0152_stack-0135-lm5                               # 0165
+```

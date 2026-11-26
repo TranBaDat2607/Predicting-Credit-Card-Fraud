@@ -435,3 +435,17 @@ spline-logistic member, then hill-climb blend.
 - **Repo audit re-read:** the 5 "competition data in git" flags are false positives: 4 of our own scripts and a TabPFN
   run-metadata JSON (no features or labels), flagged as exact copies of kernel outputs that `gpu collect` brought back
   under data/ext/. No history rewrite is needed before going public. Filed plugin issue #150.
+- **Public top 0.9569-0.9572 (11-25/26)** is board-fitted: six inference-only notebooks chain on goodpjw2008's "board
+  model", which by its own account fits a model of the public board on 244 scored files and steps where its forecast
+  rises. On top come rank extrapolation and the four zero-fraud zones that we already tested on 11-20 (-30u when
+  re-derived on the training folds). No private value; nothing taken (studies/public_members_scout).
+- **Mid-run probes (seed 43 SSL vs seed 42 anywhere, same epoch):** fold 0 -6/+2e-4 at epochs 4/5, fold 1 +13/+3/+1e-4
+  at 4-6, fold 2 +2/-9e-4 at 4/5, fold 3 +0.5e-4 at 4. On fold 4, SSL minus the no-unlabeled control (same seed):
+  -12/-15/-6e-4 at epochs 3-5. Within run noise; the K 4 readouts decide. `assemble.py --fill-test` is ready in case the
+  cap cuts fold 0's last test readout (test = mean of the other four fold models, recorded in params).
+- **Semi-supervised LM result: inconclusive, not pooled** (studies/detective, ledger 0163-0165). All five folds finished;
+  fold 0's label-first OOF beat acc3's cap by ~4 min, and its cut test readout uses `--fill-test`. Members: label last
+  0163 CV 0.943062 (+11.8u vs 0147, 3/5), label first 0164 0.946612 (-29.5u vs 0148, 1/5). 0152 + both = 0165:
+  +0.27u, 4/5 folds, t 0.42, so inconclusive by the pre-registered rule (keep needs t >= 2). The fold-4 control moves
+  as much as a new seed does. No second seed: even a doubled effect is noise. Backlog #51 done; 32.3 GPU-h. Finals
+  unchanged: 0152 + 0153.

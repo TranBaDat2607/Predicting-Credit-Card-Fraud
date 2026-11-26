@@ -945,13 +945,14 @@
   "prob": 0.15,
   "cost": 1.0,
   "gpu_hours": 28.0,
-  "status": "todo",
+  "status": "done",
   "first_experiment": "pre-registered 5-fold run (studies/detective), fold-4 control without unlabeled rows; keep if >0, >=4/5, t>=2 on 0152",
   "exp_ids": [],
-  "result": "",
+  "result": "inconclusive, not pooled: 0152 + SSL readouts 0163/0164 = +0.27u (4/5, t 0.42; 0165). Singles vs seed 42: label last +11.8u (3/5), label first -29.5u (1/5); fold 4 vs its no-unlabeled control: -1.2e-4 / +4.6e-4 = seed noise. ~32 GPU-h (three 2xT4 sessions, acc3 + acc4)",
   "screen_gain": null,
-  "full_gain": null,
-  "created": "2026-11-26T02:02:13"
+  "full_gain": 2.7e-06,
+  "created": "2026-11-26T02:02:13",
+  "updated": "2026-11-26T14:50:59"
  },
  {
   "id": 52,
