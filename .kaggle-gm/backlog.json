@@ -970,5 +970,22 @@
   "screen_gain": null,
   "full_gain": null,
   "created": "2026-11-26T02:02:13"
+ },
+ {
+  "id": 53,
+  "idea": "Longer anywhere LM: train 0147/0148's fold models on for epochs 9-16 (same seed, same readout orders), replace them in 0152",
+  "evidence": "held-out probe still rising epoch 6->8 on all folds (+4 to +11e-4) as the LR decayed to 0; SSL (#51) showed unlabeled rows do not help; LM family adds ~0-1u per member in 0152 (leave-outs 0154-0158)",
+  "source": "error-analysis",
+  "gain": 1.0,
+  "prob": 0.15,
+  "cost": 1.0,
+  "gpu_hours": 28.0,
+  "status": "todo",
+  "first_experiment": "kernels/detective/s6e11-anyw16-f01/-f23 (acc3) + -f4 (dangvudinh) after the 11-28 reset; pre-registered in studies/detective",
+  "exp_ids": [],
+  "result": "",
+  "screen_gain": null,
+  "full_gain": null,
+  "created": "2026-11-26T15:10:42"
  }
 ]
