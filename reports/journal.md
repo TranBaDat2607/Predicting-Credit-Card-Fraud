@@ -451,3 +451,14 @@ spline-logistic member, then hill-climb blend.
   unchanged: 0152 + 0153.
 - **0165 submitted at the user's request (from main): public 0.95324** vs 0152 0.95323 (+1u; public paired SE ~1.9u).
   With CV +0.27u (t 0.42) the two are practically equivalent, so the finals stay 0152 + 0153: no change on Kaggle.
+
+## 2026-11-30
+
+- **Last recon** (studies/public_members_scout, 11-30 section). The public top is 0.95799, and all of it is the
+  board-model chain (rank shifts, AG continuation): nothing taken. avazaku's soft "distance to fraud support", re-derived
+  in-fold: +0.99 +/- 1.13u on 0152, noise. sametsssx's 58 own members (our split): three pseudo-label members sit on
+  another split (F < 3) and the distill students are undocumented, so both groups are out. The clean 50 add +3.8u 5/5
+  on our folds and +4.6u 4/5 on the outer seed-7 split: the first public bank since 11-23 that adds to 0152.
+- **0216** = 0152 + clean 50: CV 0.952644 (+3.8u, P 0.75). **0217** = the hedge recipe on 0216: CV 0.95268 (+2.7u vs
+  0153). Both inconclusive. Submits at the user's request; the first try at 06:00 UTC failed because the network was
+  down (all hosts, not only Kaggle). A background job submits once it is back.

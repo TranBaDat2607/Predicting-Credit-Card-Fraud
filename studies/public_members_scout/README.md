@@ -193,3 +193,45 @@ python studies/public_members_scout/member_probe.py m106=$A/0106_pub-megayak-rea
   n2060_glmboost=$N/oof.csv:glmboost ... bz_glm=$B/oof.csv:glm ... xf_01_xgb_token_plan_v0=$X/01_xgb_token_plan_v0/predictions.npz:oof_margin ... \
   --base-add m106,m107,m108,m133,m134,m136,m103,m146,m147,m148 --ref 0152_stack-0135-lm5 --grad --group
 ```
+
+## 11-30 last recon: sametsssx's 58 own members, avazaku's support distance, the 0.95799 public top
+
+**Sources:** forum 762591 (sametsssx "Honest stack of 300+ public OOFs", 11-28) and its dataset
+`sametsssx/s6e11-own-oof-members` (58 OOF/test pairs, `folds.npy` equal to ours row for row; under `data/ext/sametsssx/`);
+notebook avazaku/s6e11-distance-to-fraud-support (11-27); the public top 0.95799 (areebbb, mzishran, kalidenaiarys,
+rishabhbafnaiiitd, dennis6886): inference-only rank shifts and "AG continuation" extrapolations along goodpjw2008's
+board-model steps. That is a fit to the public board with no private value, and nothing was taken from it. The 11-30
+write-up (762986) reports nothing past the wide LM stack.
+
+**Support distance** (`support_distance_probe.py`, log `work/logs/support_distance_probe.log`): a soft version of the
+zero-fraud zones. The row's logit is lowered by gate * tanh(d / 5), where d is the distance below the lowest fraud
+merchant_risk_score (also per velocity cutoff, and for clean rows). The frontier is re-derived on the training folds and
+the gate is on the rank quantile: the notebook reads a uniform-rank leader file. On 0152 the notebook's settings give
+**+0.99 +/- 1.13u, 4/5**; fold 2 loses 3.4u because 3 of its frauds lie inside the "support". It is noise, as the hard
+zones were.
+
+**sametsssx members** (`scout1130.sh` on the exact 0152 refit, log `work/logs/scout1130_probe.log`; `scout1130_s7.sh` on
+the outer seed-7 split, log `work/logs/scout1130_s7.log`):
+
+| set | our folds | outer seed 7 |
+|---|---|---|
+| all 58 | +8.41 +/- 3.30u, 5/5 | - |
+| **clean 50** (no distill / pseudo-label / stack, fixed by name before the run) | **+3.84 +/- 2.36u, 5/5** | **+4.64 +/- 2.45u, 4/5** |
+| clean 50 + distill_all_families | - | +8.49 +/- 2.69u, 5/5 |
+| singles | -0.64 to +3.51u (distill_all_families +3.51, xgb_pseudo_distill +2.42, distill_lgb_xgb +2.35, nn_resnet_token_te +1.94) | |
+
+- `10f_{lgb,xgb,cat}_pl_v3` have fold signature F 0.5-2.9: built on another split, so they leak through the stack
+  (the standing gotcha). They are left out.
+- Distill students: the dataset gives no recipe. A student fitted on same-split teacher OOF learns held-out labels
+  through the teacher's training rows. Their test-vs-OOF rank correlation with 0152 (+0.0019/+0.0030) looks like their
+  siblings' (+0.0015 to +0.0042), but that check cannot rule out such a leak. They are left out.
+- **0216** = 0152 + the clean 50 (ledger 0166-0215, `keep --member`): CV **0.952644** vs 0.952613, +3.8u 5/5, fold t
+  7.6, z 0.68 with seed noise, P(better) 0.75. **0217** = the 0153 hedge recipe on 0216: CV 0.95268, +2.7u vs 0153 5/5,
+  z 0.59. Both are inconclusive: on the same footing as the 0135 -> 0152 swap. The finals are the user's call.
+
+```sh
+bash studies/public_members_scout/scout1130.sh; bash studies/public_members_scout/scout1130_s7.sh
+python studies/public_members_scout/support_distance_probe.py
+python studies/lm_generator/stack_plus.py --name stack_0152_sm50 <0152's ten --add> --add 0166_pub-sm-... (0166-0215) --parent 0152_stack-0135-lm5
+python src/avg_blend.py --name hedge_0216_widelm --members 0216_stack-0152-sm50 ser:wide_lm_stack --parent 0153_hedge-0152-widelm
+```
