@@ -82,6 +82,9 @@ which loads only when opened; results go in `python -m kgkit ledger decide` and 
   0136, n42 LM 0103, Detective 0146, anywhere LM 0147/0148): CV 0.952613, +6.0u vs 0135, public 0.95323.
   0153 = 0110's hedge recipe on 0152 (50/50 logit-rank with wide_lm): CV 0.95266, +8.5u vs 0110, public 0.95328.
   Previous finals 0135 + 0110. CV + public combined: 0152 vs 0135 +2.9u (P 0.75), 0153 vs 0110 +9.4u (P 0.99).
+- 11-30 last recon (studies/public_members_scout): sametsssx clean-50 bank (ledger 0166-0215, our split) -> **0216** =
+  0152 + 50, CV 0.952644 (+3.8u 5/5, seed-7 +4.6u, P 0.75); **0217** = hedge recipe on 0216, CV 0.95268 (+2.7u vs 0153).
+  Submits pending (network down 06:00 UTC; background job submits when back). Finals swap = user's call.
 - Semi-supervised anywhere LM (backlog #51, 11-26): inconclusive, not pooled. 0152 + its two readouts (0163/0164) =
   0165, +0.27u, 4/5, t 0.42 (studies/detective). No runs in flight; nothing left in the backlog.
 - Everything else is closed. Within noise of 0152: replica bag/top-50/per-field, typicality, public banks of 11-23
