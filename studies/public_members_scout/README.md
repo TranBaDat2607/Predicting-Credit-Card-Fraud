@@ -227,7 +227,8 @@ the outer seed-7 split, log `work/logs/scout1130_s7.log`):
   siblings' (+0.0015 to +0.0042), but that check cannot rule out such a leak. They are left out.
 - **0216** = 0152 + the clean 50 (ledger 0166-0215, `keep --member`): CV **0.952644** vs 0.952613, +3.8u 5/5, fold t
   7.6, z 0.68 with seed noise, P(better) 0.75. **0217** = the 0153 hedge recipe on 0216: CV 0.95268, +2.7u vs 0153 5/5,
-  z 0.59. Both are inconclusive: on the same footing as the 0135 -> 0152 swap. The finals are the user's call.
+  z 0.59. Both are inconclusive. Public: 0216 0.95319 (-4u vs 0152), 0217 0.95327 (-1u vs 0153), both within noise; CV + public
+  combined +1.4 +/- 4.0u (P 0.64) and +0.7 +/- 2.9u (P 0.60). The finals are the user's call.
 
 ```sh
 bash studies/public_members_scout/scout1130.sh; bash studies/public_members_scout/scout1130_s7.sh

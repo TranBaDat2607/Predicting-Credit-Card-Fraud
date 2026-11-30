@@ -460,5 +460,6 @@ spline-logistic member, then hill-climb blend.
   another split (F < 3) and the distill students are undocumented, so both groups are out. The clean 50 add +3.8u 5/5
   on our folds and +4.6u 4/5 on the outer seed-7 split: the first public bank since 11-23 that adds to 0152.
 - **0216** = 0152 + clean 50: CV 0.952644 (+3.8u, P 0.75). **0217** = the hedge recipe on 0216: CV 0.95268 (+2.7u vs
-  0153). Both inconclusive. Submits at the user's request; the first try at 06:00 UTC failed because the network was
-  down (all hosts, not only Kaggle). A background job submits once it is back.
+  0153). Both inconclusive. Submitted at the user's request (first try at 06:00 UTC failed: network down on all hosts):
+  **0216 public 0.95319** (-4u vs 0152, paired SE 8.2u), **0217 public 0.95327** (-1u vs 0153, SE 4.1u). CV + public
+  combined (inverse-variance): 0216 vs 0152 +1.4 +/- 4.0u (P 0.64), 0217 vs 0153 +0.7 +/- 2.9u (P 0.60).
