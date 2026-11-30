@@ -229,6 +229,10 @@ the outer seed-7 split, log `work/logs/scout1130_s7.log`):
   7.6, z 0.68 with seed noise, P(better) 0.75. **0217** = the 0153 hedge recipe on 0216: CV 0.95268, +2.7u vs 0153 5/5,
   z 0.59. Both are inconclusive. Public: 0216 0.95319 (-4u vs 0152), 0217 0.95327 (-1u vs 0153), both within noise; CV + public
   combined +1.4 +/- 4.0u (P 0.64) and +0.7 +/- 2.9u (P 0.60). The finals are the user's call.
+- **Four more outer splits** (`scout1130_seeds.sh <seed>`, `member_probe.py --outer-seed N`, logs
+  `work/logs/scout1130_seed*.log`): the clean 50 on 0152 gain +4.13u (seed 11, 5/5), +5.21u (2024, 4/5), +6.00u (31337,
+  4/5) and +4.35u (99, 4/5). Over six stack splits the gain is +3.8 to +6.0u, mean +4.7u, every one positive. The gain
+  does not depend on the stacker's split. It does not cover the members' own seed noise.
 
 ```sh
 bash studies/public_members_scout/scout1130.sh; bash studies/public_members_scout/scout1130_s7.sh

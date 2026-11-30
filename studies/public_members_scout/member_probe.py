@@ -74,8 +74,10 @@ def main():
         items = list(zip(wnames, widx)) + [(t, X0.shape[1] + i) for i, t in enumerate(extra)]
         return "; ".join(f"{n} " + " ".join(f"{np.mean([s[C][0][j] for s in sols_list]):+.3f}" for C in sorted(CS))
                          for n, j in items)
+    # --outer-seed N: the stack's outer CV on SKF(5, True, N) (--outer-seed7 = --outer-seed 7)
+    oseed = int(sys.argv[sys.argv.index("--outer-seed") + 1]) if "--outer-seed" in sys.argv else (7 if "--outer-seed7" in sys.argv else None)
     f7 = np.zeros(len(y), int)
-    for k, (_, va) in enumerate(StratifiedKFold(5, shuffle=True, random_state=7).split(np.zeros(len(y)), yi)):
+    for k, (_, va) in enumerate(StratifiedKFold(5, shuffle=True, random_state=oseed or 7).split(np.zeros(len(y)), yi)):
         f7[va] = k
     cands = {}
     for a in args:
@@ -100,9 +102,9 @@ def main():
         print(f"base pool + {base_add}: {X0.shape[1]} members (check against {ref_id})", flush=True)
     if not cands:
         return
-    if "--outer-seed7" in sys.argv:     # re-check: the stack's own outer CV on SKF(5, True, 7); members keep their OOF
+    if oseed is not None:     # re-check: the stack's own outer CV on SKF(5, True, oseed); members keep their OOF
         folds = f7
-        print("outer (stack) CV on SKF(5, shuffle, seed 7); the 0052 match check below does not apply", flush=True)
+        print(f"outer (stack) CV on SKF(5, shuffle, seed {oseed}); the 0052 match check below does not apply", flush=True)
     fidx = [(np.flatnonzero(folds != k), np.flatnonzero(folds == k)) for k in range(5)]
     t0 = time.time()
     base_oof, base_sols = np.zeros(len(y)), []
@@ -166,7 +168,7 @@ def main():
             print(f"      weights by C: " + wtxt(cfg_sols, tags), flush=True)
         out[lab]["pool"] = "clean" if drop else "full"
         out[lab]["base_add"] = sorted(base_add)            # [] = the 0052 pool; select_lofo.py --base-add filters on it
-        out[lab]["outer"] = "seed7" if "--outer-seed7" in sys.argv else "ours"
+        out[lab]["outer"] = f"seed{oseed}" if oseed is not None else "ours"
     os.makedirs(os.path.join(ROOT, "work/scout1120"), exist_ok=True)
     with open(os.path.join(ROOT, "work/scout1120/member_probe.jsonl"), "a") as f:
         for lab, r in out.items():
