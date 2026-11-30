@@ -468,4 +468,5 @@ spline-logistic member, then hill-climb blend.
 - **Audit of 0216/0217: clean, no leak; gain optimistic** (studies/public_members_scout). About 60% of the +3.8u sits in
   members with all-fold tuning/selection or unknown NN stop rules. The honest gain is about +1-3u (P ~0.6). Test
   predictions match 0152's at Spearman 0.99982, so the private downside is small either way.
-
+- **Finals 0152 + 0217** (user's choice, confirmed on Kaggle with `kgkit final`): one stack without the sametsssx bank
+  and one hedge with it, so the picks split across that uncertainty. Previously 0152 + 0153.
