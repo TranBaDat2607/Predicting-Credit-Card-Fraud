@@ -193,3 +193,60 @@ python studies/public_members_scout/member_probe.py m106=$A/0106_pub-megayak-rea
   n2060_glmboost=$N/oof.csv:glmboost ... bz_glm=$B/oof.csv:glm ... xf_01_xgb_token_plan_v0=$X/01_xgb_token_plan_v0/predictions.npz:oof_margin ... \
   --base-add m106,m107,m108,m133,m134,m136,m103,m146,m147,m148 --ref 0152_stack-0135-lm5 --grad --group
 ```
+
+## 11-30 last recon: sametsssx's 58 own members, avazaku's support distance, the 0.95799 public top
+
+**Sources:** forum 762591 (sametsssx "Honest stack of 300+ public OOFs", 11-28) and its dataset
+`sametsssx/s6e11-own-oof-members` (58 OOF/test pairs, `folds.npy` equal to ours row for row; under `data/ext/sametsssx/`);
+notebook avazaku/s6e11-distance-to-fraud-support (11-27); the public top 0.95799 (areebbb, mzishran, kalidenaiarys,
+rishabhbafnaiiitd, dennis6886): inference-only rank shifts and "AG continuation" extrapolations along goodpjw2008's
+board-model steps. That is a fit to the public board with no private value, and nothing was taken from it. The 11-30
+write-up (762986) reports nothing past the wide LM stack.
+
+**Support distance** (`support_distance_probe.py`, log `work/logs/support_distance_probe.log`): a soft version of the
+zero-fraud zones. The row's logit is lowered by gate * tanh(d / 5), where d is the distance below the lowest fraud
+merchant_risk_score (also per velocity cutoff, and for clean rows). The frontier is re-derived on the training folds and
+the gate is on the rank quantile: the notebook reads a uniform-rank leader file. On 0152 the notebook's settings give
+**+0.99 +/- 1.13u, 4/5**; fold 2 loses 3.4u because 3 of its frauds lie inside the "support". It is noise, as the hard
+zones were.
+
+**sametsssx members** (`scout1130.sh` on the exact 0152 refit, log `work/logs/scout1130_probe.log`; `scout1130_s7.sh` on
+the outer seed-7 split, log `work/logs/scout1130_s7.log`):
+
+| set | our folds | outer seed 7 |
+|---|---|---|
+| all 58 | +8.41 +/- 3.30u, 5/5 | - |
+| **clean 50** (no distill / pseudo-label / stack, fixed by name before the run) | **+3.84 +/- 2.36u, 5/5** | **+4.64 +/- 2.45u, 4/5** |
+| clean 50 + distill_all_families | - | +8.49 +/- 2.69u, 5/5 |
+| singles | -0.64 to +3.51u (distill_all_families +3.51, xgb_pseudo_distill +2.42, distill_lgb_xgb +2.35, nn_resnet_token_te +1.94) | |
+
+- `10f_{lgb,xgb,cat}_pl_v3` have fold signature F 0.5-2.9: built on another split, so they leak through the stack
+  (the standing gotcha). They are left out.
+- Distill students: the dataset gives no recipe. A student fitted on same-split teacher OOF learns held-out labels
+  through the teacher's training rows. Their test-vs-OOF rank correlation with 0152 (+0.0019/+0.0030) looks like their
+  siblings' (+0.0015 to +0.0042), but that check cannot rule out such a leak. They are left out.
+- **0216** = 0152 + the clean 50 (ledger 0166-0215, `keep --member`): CV **0.952644** vs 0.952613, +3.8u 5/5, fold t
+  7.6, z 0.68 with seed noise, P(better) 0.75. **0217** = the 0153 hedge recipe on 0216: CV 0.95268, +2.7u vs 0153 5/5,
+  z 0.59. Both are inconclusive. Public: 0216 0.95319 (-4u vs 0152), 0217 0.95327 (-1u vs 0153), both within noise; CV + public
+  combined +1.4 +/- 4.0u (P 0.64) and +0.7 +/- 2.9u (P 0.60). The finals are the user's call.
+- **Four more outer splits** (`scout1130_seeds.sh <seed>`, `member_probe.py --outer-seed N`, logs
+  `work/logs/scout1130_seed*.log`): the clean 50 on 0152 gain +4.13u (seed 11, 5/5), +5.21u (2024, 4/5), +6.00u (31337,
+  4/5) and +4.35u (99, 4/5). Over six stack splits the gain is +3.8 to +6.0u, mean +4.7u, every one positive. The gain
+  does not depend on the stacker's split. It does not cover the members' own seed noise.
+
+```sh
+bash studies/public_members_scout/scout1130.sh; bash studies/public_members_scout/scout1130_s7.sh
+python studies/public_members_scout/support_distance_probe.py
+python studies/lm_generator/stack_plus.py --name stack_0152_sm50 <0152's ten --add> --add 0166_pub-sm-... (0166-0215) --parent 0152_stack-0135-lm5
+python src/avg_blend.py --name hedge_0216_widelm --members 0216_stack-0152-sm50 ser:wide_lm_stack --parent 0153_hedge-0152-widelm
+```
+- **Validation audit of 0216/0217** (validation-auditor, 11-30; scripts `audit_1130/a1-a6.py`, logs
+  `work/logs/audit_1130/`): **no leak**. Member files equal the source bit for bit. The 10f members are nested in our
+  split (F ~26 on SKF(10, 42), 0.4-2.4 on other seeds). The base-margin members show no self-label signature (gradient z
+  <= +0.57), and the gradient z over the 50 has no outliers. 0216 is reproduced exactly (OOF and test to 1e-13), the
+  CSVs equal expit(test), and 0217 is the 0153 recipe exactly. The C grid is fixed. **But the gain is optimistic:**
+  without the 5 members tuned or feature-selected on all folds the gain is +2.2u; without all 17 flagged members
+  (tuned/selected, TE trio, orig four, tabm, base-margin/10f four) it is +0.8u. One scored-fold-ES member is worth about
+  +0.7u here (0026 vs 0117). The honest gain is about +1 to +3u, inside the paired SE of ~4u. The outer splits re-split
+  only the stacker, so they are not independent evidence. Members to drop: none (pruning now would be another selection).
+
