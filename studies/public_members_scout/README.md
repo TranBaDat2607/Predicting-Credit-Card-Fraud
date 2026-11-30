@@ -240,3 +240,13 @@ python studies/public_members_scout/support_distance_probe.py
 python studies/lm_generator/stack_plus.py --name stack_0152_sm50 <0152's ten --add> --add 0166_pub-sm-... (0166-0215) --parent 0152_stack-0135-lm5
 python src/avg_blend.py --name hedge_0216_widelm --members 0216_stack-0152-sm50 ser:wide_lm_stack --parent 0153_hedge-0152-widelm
 ```
+- **Validation audit of 0216/0217** (validation-auditor, 11-30; scripts `audit_1130/a1-a6.py`, logs
+  `work/logs/audit_1130/`): **no leak**. Member files equal the source bit for bit. The 10f members are nested in our
+  split (F ~26 on SKF(10, 42), 0.4-2.4 on other seeds). The base-margin members show no self-label signature (gradient z
+  <= +0.57), and the gradient z over the 50 has no outliers. 0216 is reproduced exactly (OOF and test to 1e-13), the
+  CSVs equal expit(test), and 0217 is the 0153 recipe exactly. The C grid is fixed. **But the gain is optimistic:**
+  without the 5 members tuned or feature-selected on all folds the gain is +2.2u; without all 17 flagged members
+  (tuned/selected, TE trio, orig four, tabm, base-margin/10f four) it is +0.8u. One scored-fold-ES member is worth about
+  +0.7u here (0026 vs 0117). The honest gain is about +1 to +3u, inside the paired SE of ~4u. The outer splits re-split
+  only the stacker, so they are not independent evidence. Members to drop: none (pruning now would be another selection).
+

@@ -465,3 +465,7 @@ spline-logistic member, then hill-climb blend.
   combined (inverse-variance): 0216 vs 0152 +1.4 +/- 4.0u (P 0.64), 0217 vs 0153 +0.7 +/- 2.9u (P 0.60).
 - **0216's gain on six stack splits** (ours, seeds 7/11/2024/31337/99): +3.8, +4.6, +4.1, +5.2, +6.0, +4.4u, all positive
   (studies/public_members_scout). The public dips (-4u / -1u) are within the board's noise (SE 8.2u / 4.1u).
+- **Audit of 0216/0217: clean, no leak; gain optimistic** (studies/public_members_scout). About 60% of the +3.8u sits in
+  members with all-fold tuning/selection or unknown NN stop rules. The honest gain is about +1-3u (P ~0.6). Test
+  predictions match 0152's at Spearman 0.99982, so the private downside is small either way.
+
