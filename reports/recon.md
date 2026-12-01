@@ -190,7 +190,7 @@ Our 0001/0003/0004/0008 reproduce these steps (0.94646 / 0.94770 / 0.94965 / 0.9
 |---|---|---|---|---|---|
 | A | Pool **alexchilton RealMLP/TabM/spline-GLM** and **davutkursun RealMLP** OOFs (check fold columns, SHA) into the 0007 stack | +0.00005–0.0002 | 0.4 | 1 | NN is the second-largest weight in davutkursun's stack; we pool no RealMLP/TabM yet |
 | B | Pool **amanatar q17 bundle** (16 models with OOF) | +0.00002–0.0001 | 0.3 | 1 | goodpjw2008 v4 replay: 16 models explain 98.3% of the 0.95370 file |
-| C | Train our own **RealMLP (pytabkit)** with a fixed epoch count on our folds (GPU, acc4–acc7 have quota) | +0.00005 | 0.3 | 3 | yekenot 0.95151 public, best public NN; our torch MLP 0012 adds −3e-06 |
+| C | Train our own **RealMLP (pytabkit)** with a fixed epoch count on our folds (GPU, GPU accounts D–G have quota) | +0.00005 | 0.3 | 3 | yekenot 0.95151 public, best public NN; our torch MLP 0012 adds −3e-06 |
 | D | **Average two independently built stacks** (0007 + a second stacker on a different inner split / member subset) as a final-pick hedge | ~0 CV, lower test variance | 0.6 | 1 | 757897: 0.95262 vs 0.95261 CV, 0.95306 public |
 | E | Second GPT-2 seed or a larger target-first LM, if any account has 7+ GPU-h per fold left | +0.00003 | 0.2 | 30 GPU-h | "two-seed rung" is the only ladder step that won on both boards; but our own LM seed 11 added −2e-05 |
 | — | **Do not**: build on Strike 9/10 or ladder files, fit blend weights on the public board, or add more tree/GLM variants | | | | 757897, asteriospanoras, 759450, our 0009–0019 |

@@ -5,7 +5,7 @@ from scipy.stats import rankdata
 from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import roc_auc_score
 
-ROOT = "/home/nammovuivui/playground-series-s6e11"
+ROOT = "."
 _C = None
 
 def cache():

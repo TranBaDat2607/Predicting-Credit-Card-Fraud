@@ -6,11 +6,11 @@ run.py embeds third_party/megayak_lm/lm_member.py (model + token cache) and src/
 Inputs: a kernel or dataset holding the replica .pt (and, if present, cache_nat.npz), and a dataset with train.csv,
 test.csv and credit_card_fraud_2026.csv (to build the token cache when no input brings it).
 
-    python kernels/replica_llr/make_kernel.py --slug s6e11-replica-llr-n42 --user dangvudinh \
-        --kernel-source dangvudinh/s6e11-lm-rep-m42-n42 --dataset dangvudinh/s6e11-lm-data --K 8 --hours 5 \
+    python kernels/replica_llr/make_kernel.py --slug s6e11-replica-llr-n42 --user GPU account B \
+        --kernel-source <user>/s6e11-lm-rep-m42-n42 --dataset <user>/s6e11-lm-data --K 8 --hours 5 \
         --job n42a=input:0/2 --job n42b=input:1/2
-    python kernels/replica_llr/make_kernel.py --slug s6e11-replica-llr-r43r44 --user dangvudinh \
-        --dataset dangvudinh/s6e11-lm-data --K 4 --hours 7 --job r43=seed:43 --job r44=seed:44
+    python kernels/replica_llr/make_kernel.py --slug s6e11-replica-llr-r43r44 --user GPU account B \
+        --dataset <user>/s6e11-lm-data --K 4 --hours 7 --job r43=seed:43 --job r44=seed:44
     python -m kgkit gpu push kernels/replica_llr/<slug> --hours <same>
 """
 import argparse, base64, json

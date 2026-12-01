@@ -19,10 +19,10 @@ oof, test); or check:BASE[:K=V;...] / bench:BASE[:K=V;...]. On an account that h
 token caches. A tag is one run (one replica and its fold models): keep
 its BASE, SEED and format env the same in every session. Only the state of this session's tags is restored.
 """
-import argparse, base64, json, subprocess, sys
+import argparse, base64, json, os, subprocess, sys
 from pathlib import Path
 
-KG = "/home/nammovuivui/.claude/plugins/cache/claude-code-kaggle-grandmaster/kaggle-grandmaster/1.25.1"
+KG = os.path.expanduser("~/.claude/plugins/cache/claude-code-kaggle-grandmaster/kaggle-grandmaster/1.25.1")
 
 
 def kv(s):

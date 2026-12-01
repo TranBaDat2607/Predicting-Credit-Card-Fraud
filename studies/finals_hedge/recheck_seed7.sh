@@ -1,7 +1,7 @@
 #!/bin/bash
 # Fresh outer split recheck of the finals' additions (backlog #46): the stack's own outer CV on SKF(5, shuffle, 7);
 # every member keeps its OOF. Bases: 0052 pool, 0109 (+3 NN), 0135 (+2 Storytellers).
-cd /home/nammovuivui/playground-series-s6e11
+cd "$(dirname "$0")/../.."
 export OMP_NUM_THREADS=12 OPENBLAS_NUM_THREADS=12
 while pgrep -f "[m]ember_probe.py" >/dev/null; do sleep 15; done   # one stack job at a time (<= 12 threads)
 A=artifacts

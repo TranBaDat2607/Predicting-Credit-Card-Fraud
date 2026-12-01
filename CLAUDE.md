@@ -78,8 +78,9 @@ which loads only when opened; results go in `python -m kgkit ledger decide` and 
 - **Competition over (2026-11-30). Private 0.94962, rank 41 of 3,769, silver** (gold cut 0.94968, rank 17). Team score
   from final 0152 (CV 0.95261, public 0.95323); the other final 0217 (wide_lm hedge) scored 0.94917. Best private of
   any submission: 0216, 0.94966. Post-mortem: reports/postmortem.md; outcome also in reports/final-selection.md.
-- Key finding: every wide_lm hedge lost 42-49u on private; among own-split stacks CV -> private Spearman 0.99.
-- Next: /kg-showcase (repo public with solution/ + journey/, README, Kaggle write-up). audit-repo's 5 LEAK flags were
-  false positives on 11-26 (our own scripts copied back into data/ext/ by gpu collect, plugin issue #150): re-check
-  each before going public; no history rewrite without the user's go-ahead.
+- Key finding: every wide_lm hedge lost 42-49u on private; among the 11 plain (non-hedged) stacks CV -> private Spearman 0.99.
+- Showcase (12-01): README.md (landing), solution/ (pipeline + commands), journey/ (README story + experiments.md from
+  the ledger), LICENSE (MIT), docs/figures, reports/kaggle-writeup.md (draft; posting is website-only, by the user).
+  Generated kernel folders removed; helper-account names replaced by "GPU account B-I" and local paths made relative in
+  the tree (history and refs/kg/* untouched, user's choice). Tag playground-series-s6e11-workbench = the tree before.
 - Standing gotchas: submit with `python src/submit_ipv4.py` (IPv6 broken); foreground Bash > ~6 min gets SIGTERM.

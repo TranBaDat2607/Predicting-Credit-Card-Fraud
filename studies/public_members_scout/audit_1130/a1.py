@@ -2,7 +2,7 @@ import os, json, numpy as np, pandas as pd
 from scipy.special import logit, expit
 from scipy.stats import rankdata, ks_2samp, spearmanr
 from sklearn.metrics import roc_auc_score
-R="/home/nammovuivui/playground-series-s6e11"; os.chdir(R)
+R="."; os.chdir(R)
 y=pd.read_csv("data/train.csv",usecols=["is_fraud"]).is_fraud.values
 f=pd.read_csv("data/folds.csv").fold.values
 z=np.load("work/dm/stack0023_cache.npz"); assert (z["y"]==y).all() and (z["folds"]==f).all()
@@ -41,4 +41,4 @@ print("base 0152 fold AUC",[round(roc_auc_score(y[f==k],b_o[f==k]),5) for k in r
 # per-fold AUC relative to 0152: member - 0152 per fold, compare dispersion
 D=np.array([[a-roc_auc_score(y[f==k],b_o[f==k]) for k,a in enumerate(r)] for r in df.auc_f])
 dd=pd.DataFrame((D-D.mean(1,keepdims=True))*1e5,index=df.m).round(1); print("per-fold (member-0152) deviation from its mean, u"); print(dd.to_string())
-df.to_pickle("/tmp/claude-1000/-home-nammovuivui-playground-series-s6e11/aea4e4c6-35c6-48bc-a367-e828a6181d81/scratchpad/a1.pkl")
+df.to_pickle("work/a1.pkl")

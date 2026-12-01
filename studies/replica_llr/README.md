@@ -9,7 +9,7 @@ likelihood ratio add to 0109? This was the one generator idea left untested (bac
 
 **Replica.** The n42 replica of studies/lm_generator: distilgpt2, natural format (`col is value`, fields in a fresh
 random order, the label as one more field), 60 epochs on the 20k original rows, batch 16, lr 5e-5, seed 42
-(`work/lmstate/s6e11-lm-rep-m42-n42/lm/ckpt/n42/replica_b0_l0_n1_distilgpt2.pt`, trained 11-18 on dangvudinh).
+(`work/lmstate/s6e11-lm-rep-m42-n42/lm/ckpt/n42/replica_b0_l0_n1_distilgpt2.pt`, trained 11-18 on GPU account B).
 
 **Score.** For a row x and K random field orders: log q(fields | "is_fraud is <label>") under both labels, at sampling
 temperature T (log-softmax of logits / T), log-sum-exp over orders, difference = the LLR. It uses no synthetic
@@ -20,13 +20,13 @@ negative subsampling), K = 2 orders, T in {1.0, 0.7, 0.55}, each with and withou
 (0023's 108 + 0106-0108) with and without the column, 0052's C-bag cross-fitted over 10 random halves, paired DeLong.
 
 **Gate (fixed before any result).** Primary variant: T = 0.7 (the measured generator temperature), log-sum-exp over orders.
-Promote to the full GPU run (all train + test rows, K = 8, dangvudinh 2x T4) if its fold-0 gain is > 0.
+Promote to the full GPU run (all train + test rows, K = 8, GPU account B 2x T4) if its fold-0 gain is > 0.
 - First draft (same day, before any result): "> 0 with z >= 1". Loosened before any number came in, for two reasons:
   - the CPU screen (10k negatives, 2 orders) has little power;
-  - the full run costs ~7 of the ~60 GPU-hours dangvudinh has before the deadline (30 h now, 30 h after the 11-28 reset).
+  - the full run costs ~7 of the ~60 GPU-hours GPU account B has before the deadline (30 h now, 30 h after the 11-28 reset).
 - The 5-fold run below is the real test.
 - 11-24 20:10 (+07), before any screen number: the full GPU run was pushed without waiting for the CPU screen. The user
-  asked that experiments run on GPU first. dangvudinh runs two GPU sessions at once and its 25 h of quota expire on 11-28,
+  asked that experiments run on GPU first. GPU account B runs two GPU sessions at once and its 25 h of quota expire on 11-28,
   so the gate no longer saves anything. The screen stays a diagnostic. The full-run rule below decides.
 - 11-24 20:35: the CPU screen was stopped at the user's request, 0.8 of the way through its first order. It saved no
   result (it saves once per finished order), so no number was ever read. The GPU run covers fold 0 with every row and
@@ -40,7 +40,7 @@ gain is > 0 with >= 4/5 folds up; inconclusive if it is positive but under 2 SE;
 
 ## Results
 
-**Full run** (`kernels/replica_llr/s6e11-replica-llr-n42`, dangvudinh 2x T4, 4.38 GPU-h, 11-24): every train and
+**Full run** (`kernels/replica_llr/s6e11-replica-llr-n42`, GPU account B 2x T4, 4.38 GPU-h, 11-24): every train and
 test row, K = 8 field orders, T in {1.0, 0.7, 0.55}, with and without the column-name tokens.
 
 - Member 0136 (pre-registered T = 0.7, LSE over orders): single AUC 0.93690, folds 0.93529 / 0.93765 / 0.94234 /
@@ -69,7 +69,7 @@ stack already holds almost all of it: +1.4u on either stack, under 2 SE. This ma
 replica is not enough, and the members learned from the synthetic rows already estimate q(x | y) better. Closed:
 backlog #42, inconclusive.
 
-**Top-50 fill (fixed 11-25, before any result).** GPU 1 of the acc4 fold-4 session (`kernels/detective/s6e11-detany-f4`,
+**Top-50 fill (fixed 11-25, before any result).** GPU 1 of the GPU account D fold-4 session (`kernels/detective/s6e11-detany-f4`,
 after Detective fold 4) scores every row again with 4 new orders (seed 1), T 1.0 / 0.7, adding top-50 truncation (HF's
 `generate` default; tokens outside the replica's top 50 get log q = -30). The question is whether the generator's
 truncation carries a signal the untruncated LLR lacks. It is tested like the primary: the T = 0.7 top-50 LLR (LSE over
@@ -80,10 +80,10 @@ truncation carries a signal the untruncated LLR lacks. It is tested like the pri
   after each finished order, so it saved nothing. It also holds the session open until its 10 h cap; Kaggle keeps the
   files already written, so Detective and anywhere fold 4 are not affected. Fixed: the scorer takes `$DEV`, and the
   fill passes `--dev` and stops at the session deadline. The same spec (every row, 4 orders, seed 1, T 1.0 / 0.7,
-  top-50, bs 128) runs as its own kernel, `kernels/replica_llr/s6e11-replica-top50` (dangvudinh 2x T4, one half of
+  top-50, bs 128) runs as its own kernel, `kernels/replica_llr/s6e11-replica-top50` (GPU account B 2x T4, one half of
   the rows per GPU). Test and decision rule unchanged.
 
-**Top-50 result** (`kernels/replica_llr/s6e11-replica-top50`, dangvudinh 2x T4, 2.38 GPU-h; `work/replica_top50/diag.py`,
+**Top-50 result** (`kernels/replica_llr/s6e11-replica-top50`, GPU account B 2x T4, 2.38 GPU-h; `work/replica_top50/diag.py`,
 `work/logs/replica_top50_diag.log`):
 
 | variant (4 orders, seed 1) | LSE over orders | mean over orders | 1 order |
@@ -107,7 +107,7 @@ truncation carries a signal the untruncated LLR lacks. It is tested like the pri
 replica is a distilgpt2 trained for 60 epochs on 20k rows, so its estimate depends on its training seed. Averaging
 replicas trained with different seeds should shrink that noise.
 
-**Run.** `kernels/replica_llr/s6e11-replica-bag` (dangvudinh 2x T4): two more replicas, seeds 43 and 44, one per GPU.
+**Run.** `kernels/replica_llr/s6e11-replica-bag` (GPU account B 2x T4): two more replicas, seeds 43 and 44, one per GPU.
 Same n42 recipe (distilgpt2, natural format, 60 epochs on the 20k original rows, batch 16, lr 5e-5). Each then
 scores every train + test row with 4 field orders (order seed 2) at T 0.7.
 
@@ -119,7 +119,7 @@ ask the user about the finals, if the mean gain > 0 with >= 4/5 folds up and fol
 is positive but under that; discard otherwise. Each replica's single AUC and the replicas' correlation are
 diagnostics.
 
-**Bag result** (`kernels/replica_llr/s6e11-replica-bag`, dangvudinh 2x T4, 5.51 GPU-h: training 107-110 min per
+**Bag result** (`kernels/replica_llr/s6e11-replica-bag`, GPU account B 2x T4, 5.51 GPU-h: training 107-110 min per
 replica, then 4 orders over all 999,944 rows at 304-318 rows/s per GPU; diagnostics `work/replica_bag/diag.py`,
 `work/logs/replica_bag_diag.log`):
 
@@ -148,7 +148,7 @@ diverge more between two fine-tuning runs than the low-cardinality ones. A logis
 contributions can down-weight the noisy fields. That is a view of the generator the pool lacks; the bag (above) only
 averaged the total. The prior is low, because the bag showed that a better replica total adds nothing to 0152.
 
-**Run.** `kernels/replica_llr/s6e11-replica-field` (dangvudinh 2x T4, cap 2.2 h, inside the 2.5 h left before the
+**Run.** `kernels/replica_llr/s6e11-replica-field` (GPU account B 2x T4, cap 2.2 h, inside the 2.5 h left before the
 11-28 reset): replica r42, every train + test row, 2 field orders (order seed 3), T 0.7, no truncation,
 `src/score_replica.py --per-field` (each field's ", col is value" tokens. The 24 sums equal the row's total minus the
 END token; the 48-row check printed 3 decimals, where END rounds to 0).
@@ -162,7 +162,7 @@ the user about the finals, if the mean gain > 0 with >= 4/5 folds up and fold-pa
 positive but under that; discard otherwise. Diagnostics: the member's single AUC against the same 2 orders' total
 LLR, the fitted per-field weights, and the 24 columns as a group on 0152 (`member_probe.py`).
 
-**Per-field result** (`kernels/replica_llr/s6e11-replica-field`, dangvudinh 2x T4, 1.11 GPU-h at 255-275 rows/s per
+**Per-field result** (`kernels/replica_llr/s6e11-replica-field`, GPU account B 2x T4, 1.11 GPU-h at 255-275 rows/s per
 GPU; `studies/replica_llr/field_member.py`, logs `work/logs/replica_field_preview.log`, `work/logs/replica_field_probe.log`):
 
 - The END token, left out of the fields, is ~0 on almost every row (|log q| median 2.4e-6, 99.9% 6.8e-4; on ~0.05% of

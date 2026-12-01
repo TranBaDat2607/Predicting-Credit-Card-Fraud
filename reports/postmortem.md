@@ -11,7 +11,7 @@ Written 2026-12-01 from `kgkit final`, `kgkit ledger sync-lb` and `kgkit ledger 
   top 10 finished in the private top 10, and the private winner was about 857th on public.
 - 5 teams share 0.94962 (ranks 39-43), and no cut-off falls inside that tie. Gold was 6u away, with 22 teams in between.
   Inside that range the order is noise: our paired SE between two close stacks is ~4u.
-- Finals (both stacks built on our split; one is a hedge):
+- Finals (one plain stack and one 50/50 hedge):
 
   | id | what | CV | public | private |
   |---|---|---:|---:|---:|
@@ -32,8 +32,10 @@ From `kgkit ledger predictiveness` (Spearman with private, 95% bootstrap CI):
 | top 10 by CV | 10 | +0.37 [-0.35, +0.90] | +0.35 [-0.42, +0.79] |
 
 These low figures come from one component, the wide_lm hedges. Leave out the six hedge files (0038, 0099, 0105, 0110,
-0153, 0217) and the single GBDT. Among the remaining 11 stacks built only from columns on our split, **CV -> private
-Spearman is 0.99** (0034 aside, which drops the wide stacks entirely). The CV was right whenever its inputs were clean.
+0153, 0217) and the single GBDT, and 11 plain stacks remain. Among them **CV -> private Spearman is 0.99**, with 0034
+set aside because it drops the wide stacks entirely and is not comparable. These stacks still hold goodpjw2008's two
+wide stacks as fitted members (weights ~0.4 each). Their inflation is roughly shared, so it cancels in comparisons
+between them. The CV ranked them right; the fixed 50/50 hedge broke it.
 
 How each way of picking 2 finals would have scored:
 
@@ -138,10 +140,11 @@ The gap to 2nd is ~0.0007 CV on the same split, and it is real: about half of it
    other-split columns out of anything that learns weights and out of every hedge. A hedge is still a weighted blend.
 2. **Public is not independent of a board-steered public member.** Before treating public as a second vote, ask
    whether the component was shaped by the board.
-3. **CV tracked private at Spearman 0.99** for stacks with clean inputs, down to 4-5u steps. Trust it, and drop what
-   breaks it.
-4. Our CV-best pick (0217 + 0153) would have placed ~430th. Our split pair survived only because one final was
-   wide-free.
+3. **CV tracked private at Spearman 0.99** among the plain stacks, down to 4-5u steps. Trust it, and drop what breaks
+   it.
+4. Our CV-best pick (0217 + 0153) would have placed ~430th. Our pair survived only because one final was a plain
+   stack without the hedge. 0034 (no wide stacks at all) also beat 0023 on private by +16u, so the wide stacks probably
+   cost something even as fitted members. That was never tested on the later pools.
 
 ## Process lessons
 
@@ -157,8 +160,8 @@ The gap to 2nd is ~0.0007 CV on the same split, and it is real: about half of it
 
 1. **No other-split or board-steered member in a final, hedge included.** Measure its inflation once (leave it out,
    then check on an outer split). If CV and public both like it, look for a shared cause before counting two votes.
-2. **Among clean stacks, CV ranks private; use it.** S6E11: Spearman 0.99 over 11 own-split stacks, steps of 4-5u
-   resolved. Keep one final that is the plain CV-best clean stack.
+2. **Among comparable stacks, CV ranks private; use it.** S6E11: Spearman 0.99 over 11 plain stacks, steps of 4-5u
+   resolved. Keep one final that is the plain CV-best stack, with no hedge on a suspect member.
 3. **Judge a member against a near-copy control,** not zero: the stacker's reweighting alone reads ~+0.7u.
 4. **Spend late compute on width before depth:** many cheap diverse GBDTs folded into group averages, plus a
    forward-selection stacker, beat one more expensive generative member that the pool already covers.

@@ -17,7 +17,7 @@ from scipy.special import expit, logit
 from scipy.stats import norm, rankdata
 from sklearn.metrics import roc_auc_score
 
-ROOT = "/home/nammovuivui/playground-series-s6e11"
+ROOT = "."
 OUT = f"{ROOT}/work/dm/strat"
 CS = [0.003, 0.01, 0.03, 0.1, 1.0]          # 0023's grid
 WIDE = ["ser_wide_lm_stack", "ser_wide_stack"]

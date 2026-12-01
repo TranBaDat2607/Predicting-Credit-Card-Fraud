@@ -5,12 +5,12 @@ a login, from anywhere. As the owner, save them (`links`); switch accounts in th
 <alias>); build the next session with make_kernel.py --links work/handoff/links/<slug>.json and push it as the new
 account. That session fetches the files inside Kaggle (82 MB/s measured), so nothing goes through this machine.
 
-    python src/lm_handoff.py links dangvudinh/s6e11-lm-m42-f01
+    python src/lm_handoff.py links <user>/s6e11-lm-m42-f01
 
 Fallback (links expired, or a session must start much later): pull as the owner, switch accounts, push as the new
 account, then build the next session with make_kernel.py --dataset <new user>/<slug>.
 
-    python src/lm_handoff.py pull dangvudinh/lm-rep-m42-n42 --only "cache\\.npz|ckpt/m42/replica"
+    python src/lm_handoff.py pull <user>/lm-rep-m42-n42 --only "cache\\.npz|ckpt/m42/replica"
     python src/lm_handoff.py push work/lmstate/lm-rep-m42-n42 lmstate-m42 --only "cache\\.npz|ckpt/m42/replica"
     python src/lm_handoff.py ls work/lmstate/lm-rep-m42-n42
 
@@ -24,7 +24,7 @@ Both force IPv4: this machine's IPv6 route to Google storage is broken (transfer
 import argparse, json, os, re, shutil, socket, subprocess, sys, time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-KG = "/home/nammovuivui/.claude/plugins/cache/claude-code-kaggle-grandmaster/kaggle-grandmaster/1.25.1"
+KG = os.path.expanduser("~/.claude/plugins/cache/claude-code-kaggle-grandmaster/kaggle-grandmaster/1.25.1")
 SKIP = ("LMSTATE", "STATUS.json")
 
 

@@ -1,5 +1,5 @@
 import os, sys, json, time, numpy as np, pandas as pd
-R="/home/nammovuivui/playground-series-s6e11"; os.chdir(R)
+R="."; os.chdir(R)
 for p in ("studies/stack_strategies","studies/lm_generator","studies/lm_coverage"): sys.path.insert(0,os.path.join(R,p))
 from stack_strategies import CS, newton
 from probe_member import logit_rank, paired
@@ -45,7 +45,7 @@ pd.set_option("display.width",200); pd.set_option("display.max_rows",200)
 print("weights of the 50 new members (fold-mean, by C):"); print(wdf.iloc[nb:].round(4).to_string())
 for C in sorted(CS):
     w=W[C]; print(f"C={C}: sum|w| pool {np.abs(w[:nb]).sum():.3f} new50 {np.abs(w[nb:]).sum():.3f}; sum w new50 {w[nb:].sum():+.3f}; pool sum w {w[:nb].sum():+.3f}")
-np.save("/tmp/claude-1000/-home-nammovuivui-playground-series-s6e11/aea4e4c6-35c6-48bc-a367-e828a6181d81/scratchpad/oof216.npy",oof216)
+np.save("work/oof216.npy",oof216)
 # ablations
 short=[n.split("pub-sm-")[1] if "pub-sm-" in n else n for n in names]
 groups={

@@ -1,15 +1,15 @@
 {
- "at": "2026-11-25T20:41:13Z",
- "head": "dc5b51ee162f3d4e1875be9e2dd457e4c696e544",
+ "at": "2026-12-01T02:44:06Z",
+ "head": "0463aaf9efc03a45230d69c7eca7bf06323e4ccd",
  "public": false,
- "leaks": [
+ "leaks": [],
+ "checks": [
   "kernels/tabm_seeds/tabm_member.py",
   "src/score_replica.py",
   "src/train_rtd.py",
   "studies/tabpfn_context/meta_320k.json",
   "src/train_detective.py"
  ],
- "checks": [],
  "unignored": [],
  "partial": false,
  "compared": true,

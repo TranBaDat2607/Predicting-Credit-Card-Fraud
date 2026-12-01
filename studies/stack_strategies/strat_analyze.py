@@ -16,7 +16,7 @@ import numpy as np
 from scipy.stats import norm
 from sklearn.metrics import roc_auc_score
 
-ROOT = "/home/nammovuivui/playground-series-s6e11"
+ROOT = "."
 z = np.load(f"{ROOT}/work/dm/stack0023_cache.npz"); y, folds = z["y"].astype(int), z["folds"]
 REF = {"full": "0023_stack-pub-all-q17-nosameer", "nowide": "0034_stack-0023-nowide"}
 N_PRIV = 240_000

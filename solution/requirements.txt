@@ -1,0 +1,13 @@
+# Local pipeline (CPU): the versions the final stack ran with (Python 3.11)
+numpy==2.4.6
+pandas==3.1.1
+scipy==1.17.1
+scikit-learn==1.9.1
+lightgbm==4.7.0
+xgboost==3.4.2
+tiktoken==0.9.0
+torch==2.15.0
+matplotlib==3.11.2
+kaggle==2.2.5
+# kgkit (experiment ledger) comes with the kaggle-grandmaster plugin; scripts import it from $KGKIT_HOME.
+# The GPU members (GPT-2 LMs, RTD, TabM) ran in Kaggle's default GPU image (transformers, pytabkit) on T4.

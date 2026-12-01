@@ -1,5 +1,5 @@
 import os, sys, json, time, numpy as np
-R="/home/nammovuivui/playground-series-s6e11"; os.chdir(R)
+R="."; os.chdir(R)
 for p in ("studies/stack_strategies","studies/lm_generator","studies/lm_coverage"): sys.path.insert(0,os.path.join(R,p))
 from stack_strategies import CS
 from probe_member import logit_rank, paired

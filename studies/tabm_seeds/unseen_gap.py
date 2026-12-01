@@ -6,7 +6,7 @@
 import sys
 import numpy as np, pandas as pd
 from sklearn.metrics import roc_auc_score
-R = "/home/nammovuivui/playground-series-s6e11"
+R = "."
 tr = pd.read_csv(f"{R}/data/train.csv")
 y = tr["is_fraud"].to_numpy().astype(int)
 folds = pd.read_csv(f"{R}/data/folds.csv")["fold"].to_numpy()
