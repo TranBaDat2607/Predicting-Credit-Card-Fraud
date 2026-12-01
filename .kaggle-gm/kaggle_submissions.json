@@ -1,0 +1,239 @@
+{
+ "competition": "playground-series-s6e11",
+ "read_at": "2026-12-01T02:38:39Z",
+ "selected": [
+  {
+   "ref": 59143048,
+   "date": "2026-11-30T06:26:10.127000",
+   "description": "0217: 0153 hedge recipe on 0216 (CV 0.95268)",
+   "file": "0217_hedge-0216-widelm.csv",
+   "public_score": 0.95327,
+   "private_score": 0.94917,
+   "digits": 5,
+   "status": "COMPLETE",
+   "team_name": "nammovuivui"
+  },
+  {
+   "ref": 58880963,
+   "date": "2026-11-25T10:17:54.160000",
+   "description": "0152_stack-0135-lm5: 0135 + replica LLR + n42 LM + Detective + anywhere LM (CV 0.952613)",
+   "file": "0152_stack-0135-lm5.csv",
+   "public_score": 0.95323,
+   "private_score": 0.94962,
+   "digits": 5,
+   "status": "COMPLETE",
+   "team_name": "nammovuivui"
+  }
+ ],
+ "scored": [
+  {
+   "ref": 59143048,
+   "date": "2026-11-30T06:26:10.127000",
+   "description": "0217: 0153 hedge recipe on 0216 (CV 0.95268)",
+   "file": "0217_hedge-0216-widelm.csv",
+   "public_score": 0.95327,
+   "private_score": 0.94917,
+   "digits": 5,
+   "status": "COMPLETE",
+   "team_name": "nammovuivui"
+  },
+  {
+   "ref": 59142952,
+   "date": "2026-11-30T06:23:54.403000",
+   "description": "0216: 0152 + sametsssx clean 50 members (CV 0.952644)",
+   "file": "0216_stack-0152-sm50.csv",
+   "public_score": 0.95319,
+   "private_score": 0.94966,
+   "digits": 5,
+   "status": "COMPLETE",
+   "team_name": "nammovuivui"
+  },
+  {
+   "ref": 58935635,
+   "date": "2026-11-26T08:02:04.620000",
+   "description": "0165 stack: 0152 + semi-supervised anywhere LM readouts 0163/0164; CV 0.952614 (+0.27u vs 0152, inconclusive)",
+   "file": "0165_stack-0152-ssl.csv",
+   "public_score": 0.95324,
+   "private_score": 0.94961,
+   "digits": 5,
+   "status": "COMPLETE",
+   "team_name": "nammovuivui"
+  },
+  {
+   "ref": 58880990,
+   "date": "2026-11-25T10:18:21.483000",
+   "description": "0153_hedge-0152-widelm: 50/50 logit-rank of 0152 and goodpjw2008 wide_lm (0110 recipe on 0152)",
+   "file": "0153_hedge-0152-widelm.csv",
+   "public_score": 0.95328,
+   "private_score": 0.94913,
+   "digits": 5,
+   "status": "COMPLETE",
+   "team_name": "nammovuivui"
+  },
+  {
+   "ref": 58880963,
+   "date": "2026-11-25T10:17:54.160000",
+   "description": "0152_stack-0135-lm5: 0135 + replica LLR + n42 LM + Detective + anywhere LM (CV 0.952613)",
+   "file": "0152_stack-0135-lm5.csv",
+   "public_score": 0.95323,
+   "private_score": 0.94962,
+   "digits": 5,
+   "status": "COMPLETE",
+   "team_name": "nammovuivui"
+  },
+  {
+   "ref": 58739739,
+   "date": "2026-11-22T20:01:23.367000",
+   "description": "0135 stack-0109-story2: 0109 + public GPT-2 Storyteller members 0133/0134, CV 0.952555 (+4.8u vs 0109, 4/5)",
+   "file": "0135_stack-0109-story2.csv",
+   "public_score": 0.95331,
+   "private_score": 0.94957,
+   "digits": 5,
+   "status": "COMPLETE",
+   "team_name": "nammovuivui"
+  },
+  {
+   "ref": 58662218,
+   "date": "2026-11-21T10:27:54.147000",
+   "description": "0132 endgame six: 0109 + 4 multi-split/90pct members (CV +1.8u inconclusive)",
+   "file": "0132_stack-0109-six4.csv",
+   "public_score": 0.95301,
+   "private_score": 0.94948,
+   "digits": 5,
+   "status": "COMPLETE",
+   "team_name": "nammovuivui"
+  },
+  {
+   "ref": 58601826,
+   "date": "2026-11-20T07:25:25.737000",
+   "description": "0110: 50/50 logit-rank 0109 + goodpjw2008 wide_lm (0099 recipe); CV 0.95257, +4.2u vs 0099 5/5",
+   "file": "0110_hedge-0109-widelm.csv",
+   "public_score": 0.95316,
+   "private_score": 0.949,
+   "digits": 5,
+   "status": "COMPLETE",
+   "team_name": "nammovuivui"
+  },
+  {
+   "ref": 58601773,
+   "date": "2026-11-20T07:24:14.097000",
+   "description": "0109: 0052 C-bag + 3 public PyTabKit NN members (megayak RealMLP, yekenot RealMLP/TabM); CV 0.95251, +7.2u vs 0052 5/5",
+   "file": "0109_stack-0052-nn3.csv",
+   "public_score": 0.95309,
+   "private_score": 0.94942,
+   "digits": 5,
+   "status": "COMPLETE",
+   "team_name": "nammovuivui"
+  },
+  {
+   "ref": 58594538,
+   "date": "2026-11-20T04:19:45.900000",
+   "description": "0105: 0099 hedge recipe with 0104 (0052 + n42) (CV 0.95254, +0.9u vs 0099; check only)",
+   "file": "0105_hedge-0104-widelm.csv",
+   "public_score": 0.95307,
+   "private_score": 0.94899,
+   "digits": 5,
+   "status": "COMPLETE",
+   "team_name": "nammovuivui"
+  },
+  {
+   "ref": 58593580,
+   "date": "2026-11-20T03:54:40.377000",
+   "description": "0104: 0052 C-bag stack + n42 distilgpt2 natural-text LM (CV 0.952447, +1.0u vs 0052; check only)",
+   "file": "0104_stack-0052-n42.csv",
+   "public_score": 0.95294,
+   "private_score": 0.94943,
+   "digits": 5,
+   "status": "COMPLETE",
+   "team_name": "nammovuivui"
+  },
+  {
+   "ref": 58498673,
+   "date": "2026-11-18T06:47:45.683000",
+   "description": "0099 hedge: 50/50 logit-rank average of the C-bag stack 0052 and goodpjw2008 wide_lm (0038 recipe), nested CV 0.95253 (+0.8u vs 0038, 4/5)",
+   "file": "0099_hedge-cbag-widelm.csv",
+   "public_score": 0.95308,
+   "private_score": 0.94897,
+   "digits": 5,
+   "status": "COMPLETE",
+   "team_name": "nammovuivui"
+  },
+  {
+   "ref": 58498654,
+   "date": "2026-11-18T06:46:53.920000",
+   "description": "0052 C-bag stack: average of the 0023 logistic fits at all 5 C (exact solver), nested CV 0.95244 (+1.2u vs 0023, 4/5)",
+   "file": "0052_strat-full-cbag.csv",
+   "public_score": 0.95297,
+   "private_score": 0.94941,
+   "digits": 5,
+   "status": "COMPLETE",
+   "team_name": "nammovuivui"
+  },
+  {
+   "ref": 58465265,
+   "date": "2026-11-17T10:22:39.317000",
+   "description": "0038 hedge: 0023 + goodpjw2008 wide_lm 50/50 (#19)",
+   "file": "0038_hedge-0023-widelm.csv",
+   "public_score": 0.95309,
+   "private_score": 0.94892,
+   "digits": 5,
+   "status": "COMPLETE",
+   "team_name": "nammovuivui"
+  },
+  {
+   "ref": 58464154,
+   "date": "2026-11-17T09:32:59.557000",
+   "description": "0034 stack 0023 without goodpjw2008 wide stacks (input audit #26), nested CV 0.95233",
+   "file": "0034_stack-0023-nowide.csv",
+   "public_score": 0.95265,
+   "private_score": 0.9495,
+   "digits": 5,
+   "status": "COMPLETE",
+   "team_name": "nammovuivui"
+  },
+  {
+   "ref": 58426063,
+   "date": "2026-11-16T09:58:17.190000",
+   "description": "0027: stack 0023 + own GLM-boost with GPT-2 BPE token TE keys (0026); nested CV 0.95240 (+7.9e-06 vs 0023)",
+   "file": "0027_stack-0023-bpe.csv",
+   "public_score": 0.953,
+   "private_score": 0.94935,
+   "digits": 5,
+   "status": "COMPLETE",
+   "team_name": "nammovuivui"
+  },
+  {
+   "ref": 58419714,
+   "date": "2026-11-16T06:35:00.900000",
+   "description": "0023_stack-pub-all-q17-nosameer | CV 0.95240 nested | 0007 + 9 amanatar q17 streams",
+   "file": "0023_stack-pub-all-q17-nosameer.csv",
+   "public_score": 0.95303,
+   "private_score": 0.94934,
+   "digits": 5,
+   "status": "COMPLETE",
+   "team_name": "nammovuivui"
+  },
+  {
+   "ref": 58347474,
+   "date": "2026-11-14T15:23:28.587000",
+   "description": "0007_stack-pub-all: nested logistic stack of 0004 + public OOF banks on shared folds, nested CV 0.95233",
+   "file": "0007_stack-pub-all.csv",
+   "public_score": 0.95292,
+   "private_score": 0.94914,
+   "digits": 5,
+   "status": "COMPLETE",
+   "team_name": "nammovuivui"
+  },
+  {
+   "ref": 58346279,
+   "date": "2026-11-14T14:36:08.180000",
+   "description": "0004_lgbm-leaves4-valuete: 4-leaf LGBM + nested value TE (exact/tens/int/tenths), CV 0.94965",
+   "file": "0004_lgbm-leaves4-valuete.csv",
+   "public_score": 0.95052,
+   "private_score": 0.94738,
+   "digits": 5,
+   "status": "COMPLETE",
+   "team_name": "nammovuivui"
+  }
+ ]
+}
