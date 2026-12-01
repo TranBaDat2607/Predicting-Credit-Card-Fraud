@@ -7,7 +7,7 @@ members lack?
 **Setup.** `tabpfn==9.0.0`, TabPFN-3.5 checkpoint, `n_estimators=2`, `ignore_pretraining_limits=True`,
 `fit_mode='fit_with_cache'`, `memory_saving_mode=True`, `kv_cache_precision='int8'`. Inputs = the 43-col
 matrix from `src/make_tabpfn_inputs.py` (19 raw+bool, 5 ordinal categorical, 18 leakage-free GPT-2 BPE
-token features, 1 out-of-fold LM LLR column = `0016_lm-tf-s11`). Run on dangvudinh's (acc2) Kaggle T4 via
+token features, 1 out-of-fold LM LLR column = `0016_lm-tf-s11`). Run on GPU account B's Kaggle T4 via
 `kernels/tabpfn/run.py` (weights are Prior Labs license-gated → `TABPFN_TOKEN`, kept out of the repo).
 Fold-0 screen: context = a subsample of folds 1-4 (all 9,352 positives + random negatives), predict the
 139,992 fold-0 rows. Stack gain measured with `work/probe_fold0_member.py` (10 random-half repeats).
@@ -29,7 +29,7 @@ Fold-0 screen: context = a subsample of folds 1-4 (all 9,352 positives + random 
 
 **Decision.** DISCARD #21. Near-full-context TabPFN-3.5 adds nothing on this data; not promoted to a 5-fold
 run. Same story as every honest member family since 0007 (own LM, AO-ARM, masked MLP, GLM-boost, BPE): the
-public stack already holds the generator-token signal. GPU spent: ~1.2 GPU-h on dangvudinh (2 fold-0 runs).
+public stack already holds the generator-token signal. GPU spent: ~1.2 GPU-h on GPU account B (2 fold-0 runs).
 
 Files: `fold0_idx.npy`, `fold0_oof.npy` (320k run), `meta_320k.json`. Kernel + input builder stay in
 `kernels/tabpfn/` and `src/make_tabpfn_inputs.py` for reuse.

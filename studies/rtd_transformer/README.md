@@ -10,7 +10,7 @@ rarer ones share one of 256 quantile-bin tokens; tokens ordered by value, total 
 Pretraining: MLM (tied per-column softmax) + 5 x RTD (half marginal shuffle, half near-value id +/-1..3),
 P_MASK = P_REP = 0.15, 3 h time budget on a T4 (56-57 epochs, cosine to 0.02x). Fine-tune per fold, fixed
 epochs, body lr 1e-4 / head 10x, exponential decay to 0.1x. Kaggle: `kernels/rtd/make_kernel.py`, one seed per
-T4, run on acc4 (bach7904) from the private dataset bach7904/s6e11-rtd-tokens (no competition join).
+T4, run on GPU account D from the private dataset <user>/s6e11-rtd-tokens (no competition join).
 Logging: `src/assemble_rtd.py` (seed bag = mean of logits).
 
 **Round 1** (`s6e11-rtd-a`, 2 seeds, 4 fine-tune epochs, ~6.5 GPU-h incl. both T4s):
@@ -26,7 +26,7 @@ Spearman 0.93 with 0023 (TabPFN was 0.98), 0.92 with our LM, 0.91 with AO-ARM: t
 built, but too weak. The fine-tune overfits: per-fold val AUC peaks at epoch 1-2 (0.945-0.952) and falls by
 epoch 4 (0.938-0.947).
 
-**Round 2** (`s6e11-rtd-ft2`): same encoders (dataset bach7904/s6e11-rtd-enc-a, `make_kernel.py --init-from`),
+**Round 2** (`s6e11-rtd-ft2`): same encoders (dataset <user>/s6e11-rtd-enc-a, `make_kernel.py --init-from`),
 no further pretraining, 2 fine-tune epochs. Note: the 2-epoch choice was read off round 1's held-out-fold
 diagnostics (one mild selection on the scored folds).
 
@@ -41,5 +41,5 @@ up from 0.934): the extra accuracy is information the public members already hol
 
 **Decision.** DISCARD #22. The S6E10 "Q-FT v2" recipe gives a member that is diverse when weak and redundant
 when strong; neither version moves 0023. It joins TabPFN-3.5 (#21), our own LM, AO-ARM and the masked MLP: no
-honest member trained on these 24 columns has added information to the public stack. GPU: ~7.3 GPU-h on acc4
-(bach7904): round 1 2 x 3.6 h T4, round 2 2 x 0.35 h.
+honest member trained on these 24 columns has added information to the public stack. GPU: ~7.3 GPU-h on GPU account D
+(GPU account D): round 1 2 x 3.6 h T4, round 2 2 x 0.35 h.

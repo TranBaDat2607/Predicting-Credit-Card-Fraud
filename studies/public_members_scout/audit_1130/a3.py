@@ -2,7 +2,7 @@ import os, numpy as np, pandas as pd
 from scipy.special import logit, expit
 from scipy.stats import rankdata, spearmanr
 from sklearn.metrics import roc_auc_score
-R="/home/nammovuivui/playground-series-s6e11"; os.chdir(R)
+R="."; os.chdir(R)
 lr=lambda v: logit((rankdata(v)-0.5)/len(v))
 ss=pd.read_csv("data/sample_submission.csv"); te=pd.read_csv("data/test.csv",usecols=["id"])
 print("test.csv ids == sample ids:", (te.id.values==ss.id.values).all(), "unique", ss.id.is_unique, len(ss))

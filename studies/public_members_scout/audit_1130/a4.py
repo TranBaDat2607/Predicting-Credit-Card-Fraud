@@ -2,7 +2,7 @@ import os, numpy as np, pandas as pd
 from scipy.special import logit
 from scipy.stats import rankdata
 from sklearn.model_selection import StratifiedKFold, KFold
-R="/home/nammovuivui/playground-series-s6e11"; os.chdir(R)
+R="."; os.chdir(R)
 y=pd.read_csv("data/train.csv",usecols=["is_fraud"]).is_fraud.values; f=pd.read_csv("data/folds.csv").fold.values
 lr=lambda v: logit((rankdata(v)-0.5)/len(v))
 def F(z,g):

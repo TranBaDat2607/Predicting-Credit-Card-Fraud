@@ -1,7 +1,7 @@
 """Mirror a running Kaggle kernel's log to a local file (the plain `kaggle kernels logs` call returns nothing while a
 GPU session runs; the streaming API does, but its connection can stall without an error).
 
-    python src/kaggle_logstream.py dangvudinh/s6e11-lm-s42-f01 [work/logs/kaggle_<slug>.log]
+    python src/kaggle_logstream.py <user>/s6e11-lm-s42-f01 [work/logs/kaggle_<slug>.log]
 
 A child process streams the log from its start into the file (each connection rewrites it, so replays never
 duplicate); the parent restarts the child when the file has not changed for STALE seconds (the session's hardware

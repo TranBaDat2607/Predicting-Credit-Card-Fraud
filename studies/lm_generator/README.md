@@ -61,7 +61,7 @@ difference therefore carries seed noise on top of its DeLong SE.
 | scoring, rows/s (both labels, one order) | | 186 | |
 | one fold: 8 epochs on 560k rows + OOF (K=10), projected | ~5.7 h | ~16 h (two sessions) | ~8.5 h |
 
-**Sessions** (account dangvudinh; inputs: private dataset `dangvudinh/s6e11-lm-data`, the CSVs only):
+**Sessions** (account GPU account B; inputs: private dataset `<user>/s6e11-lm-data`, the CSVs only):
 
 - `s6e11-lm-rep-m42-n42` (cap 5 h): medium and distilgpt2 checks, benches and replicas.
 - `s6e11-lm-s42-f01` (cap 9 h): s42 replica, then folds 0 and 1.
@@ -83,7 +83,7 @@ s42 (control; session `s6e11-lm-s42-f01`, fold 0 353 min incl. the 82-min replic
   which shares their environment.
 - s42 adds nothing to the stack (both folds within 1.3u of zero). More GPT-2 small seeds: not worth a 5-fold run.
 
-m42 (GPT-2 medium; replica 264 min, folds 0-1 over two sessions on two accounts: `dangvudinh/s6e11-lm-m42-f01`
+m42 (GPT-2 medium; replica 264 min, folds 0-1 over two sessions on two accounts: `<user>/s6e11-lm-m42-f01`
 epochs 1-7, then `dngnguyc/s6e11-lm-m42-f01-r2` from an exact resume handed over by output links; training 16.7 h
 per fold plus 130 min of OOF scoring; log `work/logs/probe_m42.log`):
 
@@ -99,7 +99,7 @@ per fold plus 130 min of OOF scoring; log `work/logs/probe_m42.log`):
   rule fixed epoch 8 beforehand, so no earlier epoch is picked after the fact. Its epoch-2 eval matches s42's, so
   even a tuned schedule would at best tie the small model, which already adds nothing to the stack.
 
-n42 (distilgpt2-natural; replica 127 min in `dangvudinh/s6e11-lm-rep-m42-n42`, folds 0-1 in
+n42 (distilgpt2-natural; replica 127 min in `<user>/s6e11-lm-rep-m42-n42`, folds 0-1 in
 `dngnguyc/s6e11-lm-n42-f01`: training 6.7-7.1 h per fold plus 75-80 min of OOF scoring; log `work/logs/probe_n42.log`):
 
 | | fold 0 | fold 1 |

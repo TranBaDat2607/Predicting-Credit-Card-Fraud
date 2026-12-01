@@ -1,7 +1,7 @@
 # playground-series-s6e11: delta recon 2026-11-17 (what changed since 2026-11-16)
 
 Scope: only what is new since `reports/recon.md`, `reports/public_work_2026-11-14.md` and
-`reports/series_recon_2026-11-16.md`. The Kaggle CLI was authenticated as acc4 (bach7904), which has not joined the
+`reports/series_recon_2026-11-16.md`. The Kaggle CLI was authenticated as GPU account D, which has not joined the
 competition. Leaderboard download, kernel listing/pull and dataset listing all worked. `kernels files` on one
 notebook (queyrusi) returned 403. Units: 1u = 1e-5 AUC. Numbers are the authors' claims unless marked **(ours)**.
 Raw material: `work/logs/delta_*.log`, `work/lb_delta/`, `work/delta_ds/`, pulled notebooks in `ref/`.

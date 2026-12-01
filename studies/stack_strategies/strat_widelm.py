@@ -8,7 +8,7 @@ import glob, os, sys
 import numpy as np
 from sklearn.metrics import roc_auc_score
 
-ROOT = "/home/nammovuivui/playground-series-s6e11"
+ROOT = "."
 z = np.load(f"{ROOT}/work/dm/stack0023_cache.npz"); y, folds = z["y"].astype(int), z["folds"]
 names = list(z["names"]); W = z["Xo"][:, names.index("ser_wide_lm_stack")].astype(np.float64)
 S = {os.path.basename(f)[5:-4]: np.load(f)["oof"] for f in sorted(glob.glob(f"{ROOT}/work/dm/strat/full_*.npz"))}

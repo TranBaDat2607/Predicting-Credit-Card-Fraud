@@ -125,7 +125,7 @@ spline-logistic member, then hill-climb blend.
   (inner AUC flat 0.008-0.07) discard; AUC-direct pairwise refinement 0029 -2.5e-05, 1/5 folds (inner +2..6e-06
   did not transfer) discard. The combiner is at its optimum: only new members can move 0023.
 - 2026-11-16 #21 TabPFN-3.5 near-full context (studies/tabpfn_context; recon #21 / S6E9 2nd): ran on
-  dangvudinh (acc2) T4, weights Prior Labs license-gated (TABPFN_TOKEN, kept out of repo). Inputs =
+  GPU account B T4, weights Prior Labs license-gated (TABPFN_TOKEN, kept out of repo). Inputs =
   src/make_tabpfn_inputs.py 43-col matrix (raw+bool, ordinal cats, 18 leakage-free GPT-2 BPE token feats,
   1 OOF LM LLR). Fold-0 screen: 200k ctx AUC 0.94767 (stack +2e-6), 320k ctx 0.94765 (stack -8e-6),
   spearman 0.98 w/ lm_megayak. SATURATES by 200k -> S6E9's +18.6u/doubling does not fire on our additive
@@ -135,7 +135,7 @@ spline-logistic member, then hill-climb blend.
 - 2026-11-17 #22 RTD-pretrained column-token transformer (studies/rtd_transformer; S6E10 "Q-FT v2"): src/make_tokens.py
   (24 column tokens, vocab 44,728), src/train_rtd.py (d256 L6, MLM + 5x RTD on train+test, 3 h/T4 = 56 ep, fixed-epoch
   fine-tune), kernels/rtd/make_kernel.py (one seed per T4, `--init-from` resumes saved encoders), src/assemble_rtd.py.
-  Ran on acc4 (bach7904, private datasets s6e11-rtd-tokens / s6e11-rtd-enc-a, no competition join). 4-ep fine-tune
+  Ran on GPU account D (private datasets s6e11-rtd-tokens / s6e11-rtd-enc-a, no competition join). 4-ep fine-tune
   0030 CV 0.94444 -> stack 0031 -1.5e-05; 2-ep fine-tune 0032 0.94703 -> stack 0033 -9.7e-06 (both P(equiv)=1.00).
   Spearman with 0023 0.93-0.95: diverse when weak, redundant when strong. DISCARD, ~7.3 GPU-h. 0023 stays the reference.
 - 2026-11-17 delta recon (reports/recon_delta_2026-11-17.md, reports/prior-art.md): nothing new beats noise. #26 stack input
@@ -208,7 +208,7 @@ spline-logistic member, then hill-climb blend.
   deadline stops save model + optimizer + scaler + RNG mid-epoch; resumed runs are bit-identical locally (three
   interruptions; a capped two-GPU session continued from its output or from a handoff dataset).
 - Helper accounts have not joined the competition: their sessions read the CSVs from a private dataset
-  (`lm_handoff.py data`; user approved dangvudinh). Uploads from this network run 0.1-0.4 MB/s, so checkpoints
+  (`lm_handoff.py data`; user approved GPU account B). Uploads from this network run 0.1-0.4 MB/s, so checkpoints
   (medium: 1.4 GB weights, 4.3 GB with optimizer) move between accounts only from the user's home network.
 - Before the screen, own 11-14 T4 runs vs megayak (same code but fp16 + GradScaler instead of bf16): s11 -228u /
   -161u (folds 0/1), s12 -153u (fold 0); goodpjw2008's seed 7 -97u / -91u. Yet s11 adds +2.1u to the 0052-recipe
@@ -348,10 +348,10 @@ spline-logistic member, then hill-climb blend.
   - **Detective** (studies/detective): a target-last GPT-2 classifier. In S6E10 it "reads the same row in the opposite
     direction" and stacks with the Storyteller. Own version: label-last training, 2-way loss, replica init, 2 epochs.
     The TPU notebook's "anywhere" mode adds the winner's exact Detective (GReaT training read target-last).
-- Gates and decision rules are fixed in both READMEs before any result. Kernels for dangvudinh (2x T4 / TPU v5e-8) are
+- Gates and decision rules are fixed in both READMEs before any result. Kernels for GPU account B (2x T4 / TPU v5e-8) are
   built and dry-run locally. They wait for the account switch.
 
-### 2026-11-25 — Replica LLR closed; Detective and anywhere-label folds 0-3 in; fold 4 on dangvudinh
+### 2026-11-25 — Replica LLR closed; Detective and anywhere-label folds 0-3 in; fold 4 on GPU account B
 
 - **Replica LLR: closed, inconclusive** (studies/replica_llr). Full GPU run, 4.38 GPU-h, every row, 8 orders. Member
   0136 scores 0.93690 alone with no synthetic label. It adds +1.44u to 0109 (0137) and +1.35u to 0135 (0138), 4/5 folds
@@ -359,13 +359,13 @@ spline-logistic member, then hill-climb blend.
   replica of the generator is not enough. A top-50 truncation variant is pre-registered as a fill job.
 - **Detective folds 0-3** (2-way, 2 epochs): OOF 0.94208 / 0.94635 / 0.94870 / 0.94477. Fold screens +6.75 / -1.83 /
   +0.71 / -1.82u (mean +0.95u, 2/4 up). Its nearest pool members are the RealMLP banks (rho ~0.95).
-- **Anywhere-label LM folds 0-3** (be_great loss, 8 epochs, acc3 from a private copy):
+- **Anywhere-label LM folds 0-3** (be_great loss, 8 epochs, GPU account C from a private copy):
   - Label-last OOF: 0.94088 / 0.94457 / 0.94819 / 0.94396, just under the 2-way Detective on every fold.
   - Label-first on fold 1: 0.94854, against 0.9499-0.9504 for the target-first LMs.
-- **Fold 4** (anywhere + Detective + the top-50 replica fill): one session on dangvudinh, started 06:57 (+07), ~9.5 h.
-  - acc4 queued every GPU kernel, even a no-data T4 or P100 probe, though nothing else ran there. dangvudinh started at
+- **Fold 4** (anywhere + Detective + the top-50 replica fill): one session on GPU account B, started 06:57 (+07), ~9.5 h.
+  - GPU account D queued every GPU kernel, even a no-data T4 or P100 probe, though nothing else ran there. GPU account B started at
     once.
-  - acc4 holds a private copy of the bundle too. The user approved the upload after the auto-mode classifier blocked
+  - GPU account D holds a private copy of the bundle too. The user approved the upload after the auto-mode classifier blocked
     the first attempt.
 - Filed kgkit issue #147: `gpu push` counts in-flight runs of other registered accounts against the active account's
   plannable quota.
@@ -383,7 +383,7 @@ spline-logistic member, then hill-climb blend.
   kernel's fill did not pass `--dev`. It scored 3.3 rows/s (~300 h) and saved nothing. Because it never ends, the
   fold-4 session runs to its 10 h cap (~17:00 +07). Kaggle keeps the files already written, and GPU 0's epochs held at
   47.3 min. Fixed (the scorer takes `$DEV`, and fills get `--dev` and the session deadline). The same pre-registered
-  spec runs as `kernels/replica_llr/s6e11-replica-top50` on dangvudinh: 2x T4, 243-290 rows/s, ~2.4 h.
+  spec runs as `kernels/replica_llr/s6e11-replica-top50` on GPU account B: 2x T4, 243-290 rows/s, ~2.4 h.
 - **Top-50 replica truncation: discard** (0144/0145, -0.12u on 0109). The replica's top 50 misses a real token on
   74-79% of orders, so the -30 floor adds noise.
 - **Fold 4 in; 5-fold tests** (studies/detective). The fold-4 session ran to its 10 h cap because of the CPU fill, and
@@ -399,7 +399,7 @@ spline-logistic member, then hill-climb blend.
   Kaggle).
 - **Leave-one-out of 0152:** replica +2.47u, n42 LM +1.71u, anywhere-tf +1.10u, anywhere-last +0.72u, Detective +0.36u.
   The replica, the cheapest family to retrain, carries the most. The **replica bag** (seeds 43 and 44, one per T4,
-  pre-registered) runs on dangvudinh: `s6e11-replica-bag`, queued twice, then deleted and re-pushed; ~4.5 h.
+  pre-registered) runs on GPU account B: `s6e11-replica-bag`, queued twice, then deleted and re-pushed; ~4.5 h.
 - **Replica bag: discard** (studies/replica_llr). 5.51 GPU-h. Single AUCs: r42 (12 orders) 0.93720, r43 0.93314, r44
   0.93721; pairwise Pearson 0.945-0.965. The bag 0159 scores 0.93801 alone (+11.1e-4 vs 0136). In 0152's place of 0136
   (0160) it gives -0.31u (2/5, t -0.44). The replica family is saturated in the stack: a better replica alone adds
@@ -412,7 +412,7 @@ spline-logistic member, then hill-climb blend.
 - **Fresh outer split recheck** (studies/finals_hedge, backlog #46): with the stack's outer CV on SKF seed 7, 0052 ->
   0109 +7.26u (5/5), 0109 -> 0135 +5.06u (4/5), 0135 -> 0152 +4.16u (4/5), against +7.2 / +4.8 / +6.0u on our folds.
   The finals' additions hold.
-- **Per-field replica LLR (#47): inconclusive** (studies/replica_llr). dangvudinh 1.11 GPU-h (its last hours before the
+- **Per-field replica LLR (#47): inconclusive** (studies/replica_llr). GPU account B 1.11 GPU-h (its last hours before the
   11-28 reset). An in-fold logistic over the replica's 24 per-field LLRs (0161) scores 0.94081 alone, +499u over the
   same orders' total. Numeric fields get weights 0.4-0.7, categorical ~1-1.9. In 0152 it adds +0.27u (0162, 4/5, t 1.19).
   Every replica form is saturated in the stack. Finals unchanged.
@@ -423,14 +423,14 @@ spline-logistic member, then hill-climb blend.
   still rises at epoch 8, and 440k rows from the same generator (held-out fold + test) carry no usable label. In be_great's
   format a row without its label is its 24 fields, so the LM can train on them; no LM in the pool does. `--unlab 0.3`
   adds a fresh 30% of them to each epoch; seed 43; fold 4's second T4 trains the same seed without them as a control.
-  Three kernels built (`s6e11-anyssl-f01` for acc3, `-f23` / `-f4` for dangvudinh); CPU dry runs passed. dangvudinh
+  Three kernels built (`s6e11-anyssl-f01` for GPU account C, `-f23` / `-f4` for GPU account B); CPU dry runs passed. GPU account B
   has 1.4 GPU-h until the 11-28 reset.
 - **Public banks posted on 11-25** (studies/public_members_scout): kiza123123 exp06b-exp11 (17 members, among them FM,
   DCNv2 and a 2-way logistic, families the pool lacked) and adilshamim8 (6), all on our split. On the exact 0152 refit:
   singles -0.92 to +0.65u, all 23 together -3.26 +/- 2.50u (2/5). Nothing added. The only new forum thread is TabH2O,
   already dropped with the TFM family.
-- **All five semi-supervised folds running** (studies/detective): acc3 folds 0-1 (fold 0's T4 runs at 170 rows/s, so its
-  last readout may need a short recovery session), acc4 folds 2-3 (queued, re-pushed, running) and fold 4 + control
+- **All five semi-supervised folds running** (studies/detective): GPU account C folds 0-1 (fold 0's T4 runs at 170 rows/s, so its
+  last readout may need a short recovery session), GPU account D folds 2-3 (queued, re-pushed, running) and fold 4 + control
   (pushed with `--force` at the user's approval over kgkit's quota miscount, #147). Throughput 170-191 rows/s per T4.
 - **Repo audit re-read:** the 5 "competition data in git" flags are false positives: 4 of our own scripts and a TabPFN
   run-metadata JSON (no features or labels), flagged as exact copies of kernel outputs that `gpu collect` brought back
@@ -444,7 +444,7 @@ spline-logistic member, then hill-climb blend.
   -12/-15/-6e-4 at epochs 3-5. Within run noise; the K 4 readouts decide. `assemble.py --fill-test` is ready in case the
   cap cuts fold 0's last test readout (test = mean of the other four fold models, recorded in params).
 - **Semi-supervised LM result: inconclusive, not pooled** (studies/detective, ledger 0163-0165). All five folds finished;
-  fold 0's label-first OOF beat acc3's cap by ~4 min, and its cut test readout uses `--fill-test`. Members: label last
+  fold 0's label-first OOF beat GPU account C's cap by ~4 min, and its cut test readout uses `--fill-test`. Members: label last
   0163 CV 0.943062 (+11.8u vs 0147, 3/5), label first 0164 0.946612 (-29.5u vs 0148, 1/5). 0152 + both = 0165:
   +0.27u, 4/5 folds, t 0.42, so inconclusive by the pre-registered rule (keep needs t >= 2). The fold-4 control moves
   as much as a new seed does. No second seed: even a doubled effect is noise. Backlog #51 done; 32.3 GPU-h. Finals

@@ -10,7 +10,7 @@ import numpy as np, pandas as pd
 from scipy.stats import rankdata, spearmanr
 from sklearn.metrics import roc_auc_score
 
-ROOT = "/home/nammovuivui/playground-series-s6e11"
+ROOT = "."
 ap = argparse.ArgumentParser()
 ap.add_argument("--kout", default=os.path.join(ROOT, "data/ext/kout-s6e11-tabm-gapcheck"))
 ap.add_argument("--log", action="store_true")

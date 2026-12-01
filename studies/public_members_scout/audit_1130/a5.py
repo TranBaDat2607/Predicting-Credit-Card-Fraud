@@ -1,5 +1,5 @@
 import os, sys, json, numpy as np
-R="/home/nammovuivui/playground-series-s6e11"; os.chdir(R)
+R="."; os.chdir(R)
 sys.path.insert(0,"studies/lm_generator"); sys.path.insert(0,"studies/stack_strategies")
 from probe_member import logit_rank
 from stack_strategies import CS, newton

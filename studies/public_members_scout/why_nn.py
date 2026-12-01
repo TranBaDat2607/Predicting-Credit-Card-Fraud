@@ -20,7 +20,7 @@ import pandas as pd
 from scipy.stats import spearmanr
 from sklearn.linear_model import LogisticRegression
 
-ROOT = "/home/nammovuivui/playground-series-s6e11"
+ROOT = "."
 for p in ("studies/stack_strategies", "studies/lm_generator"):
     sys.path.insert(0, os.path.join(ROOT, p))
 from stack_strategies import CS, newton  # noqa: E402

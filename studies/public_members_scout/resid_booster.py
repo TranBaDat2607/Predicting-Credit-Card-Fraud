@@ -20,7 +20,7 @@ from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import roc_auc_score
 from sklearn.model_selection import StratifiedShuffleSplit
 
-ROOT = "/home/nammovuivui/playground-series-s6e11"
+ROOT = "."
 sys.path.insert(0, os.path.join(ROOT, "studies/lm_generator"))
 from probe_member import paired  # noqa: E402
 

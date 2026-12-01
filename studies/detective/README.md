@@ -14,11 +14,11 @@ decay, fp16. The per-epoch probe on held-out rows is logged only, never used to 
 Score: True-vs-False log-odds at the label position, mean over K = 8 random field orders (OOF) / K = 4 per fold model (test,
 the mean of the five fold models).
 
-**Runs** (dangvudinh, 2x T4): `kernels/detective/s6e11-detective-f01` = folds 0 and 1 (one per GPU), then folds 2-4.
+**Runs** (GPU account B, 2x T4): `kernels/detective/s6e11-detective-f01` = folds 0 and 1 (one per GPU), then folds 2-4.
 
 **Gate (fixed before any result).** After folds 0-1: the fold screen (`studies/endgame_six/fold0_screen.py --fold k`: 0109's
 pool with and without the member, 0052's C-bag cross-fitted over 10 random halves of the fold, paired DeLong). Run folds
-2-4 if the mean gain over folds 0 and 1 is > 0. The 3 remaining folds cost ~7 GPU-hours of the ~60 dangvudinh has before
+2-4 if the mean gain over folds 0 and 1 is > 0. The 3 remaining folds cost ~7 GPU-hours of the ~60 GPU account B has before
 the deadline, so the bar is low; the 5-fold run decides.
 
 **Decision on the full run (fixed before any result).** Log the member and `stack_plus.py` it onto 0109 (and 0135):
@@ -37,7 +37,7 @@ fp16. 8 epochs: the recipe of 0103_lm-n42 and of the S6E10 fold models. Readouts
 - label last, 8 OOF / 4 test orders, as the 2-way Detective (`anyw/oof_<f>.npy`);
 - label first: log q(fields | label) under both labels, LSE over 8 OOF / 4 test orders (`anyw/tf_oof_<f>.npy`).
 
-**Runs.** acc3 (chmchm1201, at the user's direction, from a private dataset copy), 2x T4: `kernels/detective/s6e11-anyw-f01`
+**Runs.** GPU account C (at the user's direction, from a private dataset copy), 2x T4: `kernels/detective/s6e11-anyw-f01`
 and `-f23` in parallel (~8.7 h each), then fold 4. All five folds run at once, with no fold gate: a 10-24 h TPU queue
 or a gate would push the result past the deadline.
 
@@ -47,7 +47,7 @@ readout alone is a diagnostic.
 
 ## Results
 
-**Folds 0-3** (`kernels/detective/s6e11-detective-f01` and `-f23`, dangvudinh 2x T4, 2.67 + 3.60 GPU-h; one fold per T4, ~205 rows/s
+**Folds 0-3** (`kernels/detective/s6e11-detective-f01` and `-f23`, GPU account B 2x T4, 2.67 + 3.60 GPU-h; one fold per T4, ~205 rows/s
 training, 43-48 min per epoch). Fold screens (`work/logs/detective_f01_screen.log`, `detective_f23_screen.log`; folds 2-3 are diagnostics, the gate was folds 0-1):
 
 | fold | probe AUC ep 1 / ep 2 (K 2, logged only) | OOF AUC (K 1 / 2 / 4 / 8) | closest pool member (rho) | unique share | stack gain |
@@ -65,10 +65,10 @@ training, 43-48 min per epoch). Fold screens (`work/logs/detective_f01_screen.lo
 
 - **Folds 2-3 screens** (diagnostic): +0.71u and -1.82u. Over four folds: mean +0.95u, 2/4 up. The closest pool
   members are the RealMLP banks (rho ~0.95): read label-last, the GPT-2 behaves like one more discriminative NN.
-  Fold 4 runs in `kernels/detective/s6e11-detany-f4` (dangvudinh, with the anywhere model's fold 4); the 5-fold
+  Fold 4 runs in `kernels/detective/s6e11-detany-f4` (GPU account B, with the anywhere model's fold 4); the 5-fold
   stack test decides.
 
-**Anywhere variant, folds 0-3** (`kernels/detective/s6e11-anyw-f01`, `-f23`, acc3 2x T4; 8 epochs at 44-48 min each,
+**Anywhere variant, folds 0-3** (`kernels/detective/s6e11-anyw-f01`, `-f23`, GPU account C 2x T4; 8 epochs at 44-48 min each,
 readouts ~2.9 h). Fold screens (`work/logs/anyw_screen_f01.log`, `anyw_screen_f23.log`; diagnostics: no fold gate):
 
 | fold | label-last OOF | label-first OOF | target-first LMs on the fold (0103 / 0133 / 0134) | both readouts | label-last | label-first |
@@ -144,22 +144,22 @@ used 8 / 4; order noise is under 10u for one LM, studies/lm_coverage B). Kernels
 `-f23`, `-f4` (2x T4 each, ~9 h). On fold 4 the second T4 trains the same seed without the unlabeled rows
 (`anyw_ctl/`), as a one-fold control of the semi-supervised effect.
 
-Accounts (the user's choice, 11-26 02:00 +07): `-f01` on acc3 (chmchm1201, pushed 11-25 19:00 UTC, running); `-f23` and
-`-f4` rebuilt unchanged for acc4 (bach7904, its own copy of the bundle) because dangvudinh has 1.4 GPU-h until the 11-28
-reset. If acc4 queues them as on 11-24/25, they go back to dangvudinh after the reset.
+Accounts (the user's choice, 11-26 02:00 +07): `-f01` on GPU account C (pushed 11-25 19:00 UTC, running); `-f23` and
+`-f4` rebuilt unchanged for GPU account D (its own copy of the bundle) because GPU account B has 1.4 GPU-h until the 11-28
+reset. If GPU account D queues them as on 11-24/25, they go back to GPU account B after the reset.
 
-Throughput on acc3 (steps 2000-6000 of epoch 1): GPU0 (fold 0) 170 rows/s, GPU1 (fold 1) 190 rows/s, so an epoch
+Throughput on GPU account C (steps 2000-6000 of epoch 1): GPU0 (fold 0) 170 rows/s, GPU1 (fold 1) 190 rows/s, so an epoch
 (560k labelled + 132k unlabeled rows) takes 68 / 61 min. With readouts at ~600 row-orders/s (the 11-24 anywhere runs),
 fold 1 ends at ~9.75 h of its 10.5 h cap, while fold 0 ends training at ~9.25 h and its label-first OOF at ~10.3 h. Its
 label-first test readout (the last file) will likely be cut at the cap. The trainer keeps the epoch-8 state and skips
-existing files, so a resumed session reads out only what is missing: on acc3's remaining ~0.7 h, or else the fold-0
-label-first test value is the mean of the other four fold models (OOF unaffected). For acc4 the cap is raised to
+existing files, so a resumed session reads out only what is missing: on GPU account C's remaining ~0.7 h, or else the fold-0
+label-first test value is the mean of the other four fold models (OOF unaffected). For GPU account D the cap is raised to
 11.8 h (2 x 11.8 of its 30 h), and in `-f4` the semi-supervised fold runs on the faster second T4 (`--unlab0 0
 --out0 anyw_ctl`). Neither changes the experiment.
 
-Pushed (11-25 UTC): `-f01` on acc3 at 19:50; `-f23` on acc4 at 20:25 (queued, deleted and re-pushed at once, then
-running); `-f4` on acc4 at 20:35 with `kgkit gpu push --force`, approved by the user: kgkit counted acc3's running 10.5 h
-against acc4 (issue #147) and saw 8.2 h plannable, while Kaggle's own figure was 18.2 h.
+Pushed (11-25 UTC): `-f01` on GPU account C at 19:50; `-f23` on GPU account D at 20:25 (queued, deleted and re-pushed at once, then
+running); `-f4` on GPU account D at 20:35 with `kgkit gpu push --force`, approved by the user: kgkit counted GPU account C's running 10.5 h
+against GPU account D (issue #147) and saw 8.2 h plannable, while Kaggle's own figure was 18.2 h.
 
 **Members.** As 0147 / 0148 (`studies/detective/assemble.py`): label-last log-odds (mean over orders) and label-first
 LLR (LSE over orders), test = mean of the 5 fold models.
@@ -171,9 +171,9 @@ unlabeled rows; the probe curves.
 
 ### Result (11-26): inconclusive, not pooled
 
-All five folds ran to the end. On acc3, fold 0's label-first OOF was written ~4 min before the 10.5 h cap; its
+All five folds ran to the end. On GPU account C, fold 0's label-first OOF was written ~4 min before the 10.5 h cap; its
 label-first test readout was cut, so that member's test is the mean of fold models 1-4 (`assemble.py --fill-test`, as
-planned; OOF unaffected). 32.3 GPU-h in all (acc3 10.5, acc4 11.3 + 10.5).
+planned; OOF unaffected). 32.3 GPU-h in all (GPU account C 10.5, GPU account D 11.3 + 10.5).
 
 | member | CV | folds | vs the seed-42 counterpart (K 8) |
 |---|---|---|---|
@@ -210,8 +210,8 @@ epochs 9-16: `src/train_detective.py --init-from det_<f>.pt --init-epoch 8 --epo
 optimizer state, so AdamW starts fresh; the learning rate warms up again over 100 steps to 2.5e-5 (the 16-epoch
 schedule at its midpoint) and decays to 0 at epoch 16. Seed 42 and readouts K 8 OOF / 4 test for both readouts,
 the same orders as 0147/0148, so the new members differ from them only by the extra training. Kernels (built, not
-pushed): `kernels/detective/s6e11-anyw16-f01` and `-f23` on acc3 (they attach its kernels `s6e11-anyw-f01` /
-`-f23`), `-f4` on dangvudinh (attaches `s6e11-detany-f4`); 2x T4, ~9.5 h each, output folder `anyw16/`.
+pushed): `kernels/detective/s6e11-anyw16-f01` and `-f23` on GPU account C (they attach its kernels `s6e11-anyw-f01` /
+`-f23`), `-f4` on GPU account B (attaches `s6e11-detany-f4`); 2x T4, ~9.5 h each, output folder `anyw16/`.
 
 **Members.** As 0147 / 0148, from `anyw16/`.
 

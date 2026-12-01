@@ -6,8 +6,8 @@ GReaT replica .pt (and cache_nat.npz, else the CSVs to build it). Each fold writ
 eval_<f>.json to /kaggle/working/det/; a fold that hits the session deadline exits 75 and resumes in a later session
 from det_<f>_state.pt (attach this kernel's output with --kernel-source).
 
-    python kernels/detective/make_kernel.py --slug s6e11-detective-a --user dangvudinh \
-        --kernel-source dangvudinh/s6e11-lm-rep-m42-n42 --dataset dangvudinh/s6e11-lm-data \
+    python kernels/detective/make_kernel.py --slug s6e11-detective-a --user GPU account B \
+        --kernel-source <user>/s6e11-lm-rep-m42-n42 --dataset <user>/s6e11-lm-data \
         --gpu0 0,1,2 --gpu1 3,4 --epochs 2 --hours 9
     python -m kgkit gpu push kernels/detective/s6e11-detective-a --hours 9
 """

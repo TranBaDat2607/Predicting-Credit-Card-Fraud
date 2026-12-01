@@ -15,7 +15,7 @@ import pandas as pd
 from sklearn.metrics import roc_auc_score
 from sklearn.model_selection import StratifiedKFold
 
-ROOT = "/home/nammovuivui/playground-series-s6e11"
+ROOT = "."
 for p in ("studies/stack_strategies", "studies/lm_generator", "studies/lm_coverage"):
     sys.path.insert(0, os.path.join(ROOT, p))
 from stack_strategies import CS  # noqa: E402
